@@ -2,7 +2,7 @@
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1"]
 [ext_resource type="Theme" path="res://assets/ui/menu-theme.tres" id="2"]
-[ext_resource type="Script" path="res://scripts/depot_view.gd" id="3"]
+[ext_resource type="Script" path="res://scripts/game/game_screen.gd" id="3"]
 [ext_resource type="Texture2D" path="res://assets/ui/app-icon.png" id="4"]
 
 [node name="LittleIndustries" type="Control"]
@@ -24,6 +24,28 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 color = Color(0.149, 0.2353, 0.2353, 1)
+
+[node name="GameScreen" type="Control" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("3")
+
+[node name="Shade" type="ColorRect" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.0941, 0.1686, 0.1686, 0.62)
 
 [node name="SafeArea" type="Control" parent="."]
 unique_name_in_owner = true
@@ -112,97 +134,6 @@ horizontal_alignment = 1
 custom_minimum_size = Vector2(0, 34)
 autowrap_mode = 3
 
-[node name="DepotScreen" type="Control" parent="SafeArea"]
-unique_name_in_owner = true
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-visible = false
-mouse_filter = 2
-
-[node name="DepotView" type="Control" parent="SafeArea/DepotScreen"]
-unique_name_in_owner = true
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-script = ExtResource("3")
-
-[node name="DepotHud" type="MarginContainer" parent="SafeArea/DepotScreen"]
-unique_name_in_owner = true
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-theme_override_constants/margin_left = 26
-theme_override_constants/margin_right = 26
-theme_override_constants/margin_top = 22
-theme_override_constants/margin_bottom = 22
-
-[node name="Controls" type="VBoxContainer" parent="SafeArea/DepotScreen/DepotHud"]
-layout_mode = 2
-mouse_filter = 2
-
-[node name="Header" type="HBoxContainer" parent="SafeArea/DepotScreen/DepotHud/Controls"]
-layout_mode = 2
-mouse_filter = 2
-
-[node name="DepotHeading" type="Label" parent="SafeArea/DepotScreen/DepotHud/Controls/Header"]
-layout_mode = 2
-text = "Depot"
-theme_type_variation = &"Heading"
-
-[node name="Gap" type="Control" parent="SafeArea/DepotScreen/DepotHud/Controls/Header"]
-layout_mode = 2
-mouse_filter = 2
-size_flags_horizontal = 3
-
-[node name="DepotMenu" type="Button" parent="SafeArea/DepotScreen/DepotHud/Controls/Header"]
-unique_name_in_owner = true
-layout_mode = 2
-custom_minimum_size = Vector2(0, 70)
-text = "Menu"
-
-[node name="Space" type="Control" parent="SafeArea/DepotScreen/DepotHud/Controls"]
-layout_mode = 2
-mouse_filter = 2
-size_flags_vertical = 3
-
-[node name="ViewControls" type="HBoxContainer" parent="SafeArea/DepotScreen/DepotHud/Controls"]
-layout_mode = 2
-size_flags_horizontal = 4
-theme_override_constants/separation = 16
-
-[node name="RotateLeft" type="Button" parent="SafeArea/DepotScreen/DepotHud/Controls/ViewControls"]
-unique_name_in_owner = true
-layout_mode = 2
-custom_minimum_size = Vector2(0, 70)
-text = "Turn Left"
-
-[node name="ViewLabel" type="Label" parent="SafeArea/DepotScreen/DepotHud/Controls/ViewControls"]
-unique_name_in_owner = true
-layout_mode = 2
-text = "Northeast"
-theme_type_variation = &"MutedLabel"
-theme_override_font_sizes/font_size = 24
-horizontal_alignment = 1
-custom_minimum_size = Vector2(100, 0)
-
-[node name="RotateRight" type="Button" parent="SafeArea/DepotScreen/DepotHud/Controls/ViewControls"]
-unique_name_in_owner = true
-layout_mode = 2
-custom_minimum_size = Vector2(0, 70)
-text = "Turn Right"
-
 [node name="PauseScreen" type="CenterContainer" parent="SafeArea"]
 unique_name_in_owner = true
 layout_mode = 1
@@ -279,34 +210,44 @@ grow_horizontal = 2
 grow_vertical = 2
 visible = false
 
-[node name="Content" type="VBoxContainer" parent="SafeArea/SettingsScreen"]
+[node name="Panel" type="PanelContainer" parent="SafeArea/SettingsScreen"]
+layout_mode = 2
+
+[node name="Padding" type="MarginContainer" parent="SafeArea/SettingsScreen/Panel"]
+layout_mode = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_bottom = 12
+
+[node name="Content" type="VBoxContainer" parent="SafeArea/SettingsScreen/Panel/Padding"]
 layout_mode = 2
 custom_minimum_size = Vector2(360, 0)
 theme_override_constants/separation = 14
 
-[node name="SettingsHeading" type="Label" parent="SafeArea/SettingsScreen/Content"]
+[node name="SettingsHeading" type="Label" parent="SafeArea/SettingsScreen/Panel/Padding/Content"]
 layout_mode = 2
 text = "Settings"
 theme_type_variation = &"Heading"
 
-[node name="VolumeHeader" type="HBoxContainer" parent="SafeArea/SettingsScreen/Content"]
+[node name="VolumeHeader" type="HBoxContainer" parent="SafeArea/SettingsScreen/Panel/Padding/Content"]
 layout_mode = 2
 
-[node name="MasterVolume" type="Label" parent="SafeArea/SettingsScreen/Content/VolumeHeader"]
+[node name="MasterVolume" type="Label" parent="SafeArea/SettingsScreen/Panel/Padding/Content/VolumeHeader"]
 layout_mode = 2
 text = "Master Volume"
 
-[node name="Gap" type="Control" parent="SafeArea/SettingsScreen/Content/VolumeHeader"]
+[node name="Gap" type="Control" parent="SafeArea/SettingsScreen/Panel/Padding/Content/VolumeHeader"]
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="VolumeLabel" type="Label" parent="SafeArea/SettingsScreen/Content/VolumeHeader"]
+[node name="VolumeLabel" type="Label" parent="SafeArea/SettingsScreen/Panel/Padding/Content/VolumeHeader"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "100%"
 theme_type_variation = &"MutedLabel"
 
-[node name="Volume" type="HSlider" parent="SafeArea/SettingsScreen/Content"]
+[node name="Volume" type="HSlider" parent="SafeArea/SettingsScreen/Panel/Padding/Content"]
 unique_name_in_owner = true
 layout_mode = 2
 custom_minimum_size = Vector2(0, 58)
@@ -314,28 +255,28 @@ max_value = 100.0
 value = 100.0
 accessibility_name = "Master Volume"
 
-[node name="OrientationRow" type="VBoxContainer" parent="SafeArea/SettingsScreen/Content"]
+[node name="OrientationRow" type="VBoxContainer" parent="SafeArea/SettingsScreen/Panel/Padding/Content"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="OrientationLabel" type="Label" parent="SafeArea/SettingsScreen/Content/OrientationRow"]
+[node name="OrientationLabel" type="Label" parent="SafeArea/SettingsScreen/Panel/Padding/Content/OrientationRow"]
 layout_mode = 2
 text = "Screen Orientation"
 
-[node name="Orientation" type="OptionButton" parent="SafeArea/SettingsScreen/Content/OrientationRow"]
+[node name="Orientation" type="OptionButton" parent="SafeArea/SettingsScreen/Panel/Padding/Content/OrientationRow"]
 unique_name_in_owner = true
 layout_mode = 2
 custom_minimum_size = Vector2(0, 70)
 accessibility_name = "Screen Orientation"
 
-[node name="SettingsActions" type="BoxContainer" parent="SafeArea/SettingsScreen/Content"]
+[node name="SettingsActions" type="BoxContainer" parent="SafeArea/SettingsScreen/Panel/Padding/Content"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 14
 vertical = true
 
-[node name="ApplySettings" type="Button" parent="SafeArea/SettingsScreen/Content/SettingsActions"]
+[node name="ApplySettings" type="Button" parent="SafeArea/SettingsScreen/Panel/Padding/Content/SettingsActions"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
@@ -343,14 +284,14 @@ custom_minimum_size = Vector2(0, 70)
 text = "Apply"
 theme_type_variation = &"PrimaryButton"
 
-[node name="CancelSettings" type="Button" parent="SafeArea/SettingsScreen/Content/SettingsActions"]
+[node name="CancelSettings" type="Button" parent="SafeArea/SettingsScreen/Panel/Padding/Content/SettingsActions"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 custom_minimum_size = Vector2(0, 70)
 text = "Cancel"
 
-[node name="SettingsStatus" type="Label" parent="SafeArea/SettingsScreen/Content"]
+[node name="SettingsStatus" type="Label" parent="SafeArea/SettingsScreen/Panel/Padding/Content"]
 unique_name_in_owner = true
 layout_mode = 2
 text = ""
@@ -370,30 +311,40 @@ grow_horizontal = 2
 grow_vertical = 2
 visible = false
 
-[node name="Content" type="VBoxContainer" parent="SafeArea/ConfirmScreen"]
+[node name="Panel" type="PanelContainer" parent="SafeArea/ConfirmScreen"]
+layout_mode = 2
+
+[node name="Padding" type="MarginContainer" parent="SafeArea/ConfirmScreen/Panel"]
+layout_mode = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_bottom = 12
+
+[node name="Content" type="VBoxContainer" parent="SafeArea/ConfirmScreen/Panel/Padding"]
 layout_mode = 2
 custom_minimum_size = Vector2(360, 0)
 theme_override_constants/separation = 14
 
-[node name="ConfirmHeading" type="Label" parent="SafeArea/ConfirmScreen/Content"]
+[node name="ConfirmHeading" type="Label" parent="SafeArea/ConfirmScreen/Panel/Padding/Content"]
 layout_mode = 2
 text = "Replace the depot?"
 theme_type_variation = &"Heading"
 
-[node name="ConfirmMessage" type="Label" parent="SafeArea/ConfirmScreen/Content"]
+[node name="ConfirmMessage" type="Label" parent="SafeArea/ConfirmScreen/Panel/Padding/Content"]
 layout_mode = 2
 text = "Starting a new game will replace your saved depot."
 theme_type_variation = &"MutedLabel"
 autowrap_mode = 3
 
-[node name="CancelReplace" type="Button" parent="SafeArea/ConfirmScreen/Content"]
+[node name="CancelReplace" type="Button" parent="SafeArea/ConfirmScreen/Panel/Padding/Content"]
 unique_name_in_owner = true
 layout_mode = 2
 custom_minimum_size = Vector2(0, 70)
 text = "Keep Depot"
 theme_type_variation = &"PrimaryButton"
 
-[node name="ReplaceDepot" type="Button" parent="SafeArea/ConfirmScreen/Content"]
+[node name="ReplaceDepot" type="Button" parent="SafeArea/ConfirmScreen/Panel/Padding/Content"]
 unique_name_in_owner = true
 layout_mode = 2
 custom_minimum_size = Vector2(0, 70)

@@ -1,4 +1,6 @@
 extends SceneTree
+## Drives the real main scene headless: title, new game, building, view turns, panels,
+## saving, settings, continuing and replacing a depot.
 
 const MAIN := "res://scenes/main.tscn"
 
@@ -24,15 +26,62 @@ func _run() -> void:
 		return
 
 	_expect(_button("Continue").disabled, "Continue is unavailable on first launch.")
+	_expect(_visible("GameScreen") and _game().attract, "The valley plays behind the title.")
 	_press("NewGame")
-	_expect(_visible("DepotScreen"), "New Game opens the depot.")
-	_expect(data.load_depot() == {"view": 0}, "New Game immediately creates a save.")
-	_press("RotateLeft")
-	_expect(_label("ViewLabel").text == "Northwest", "Turning left wraps through the four views.")
-	_press("DepotMenu")
+	var game := _game()
+	_expect(not game.attract and game._modal != null, "New Game opens the depot with the chapter introduction.")
+	var saved: Dictionary = data.load_depot()
+	_expect(saved.get("view", -1) == 0 and saved.get("sim", {}).get("version", 0) == 2, "New Game immediately creates a save.")
+	_expect(game.sim.time == 0.0, "The depot waits while the introduction is open.")
+	game._close_modal()
+	await _frames(12)
+	_expect(game.sim.time > 0.0, "Time runs once the introduction is closed.")
+
+	var money: int = game.sim.money
+	game.open_panel("build")
+	_expect(game._sheet.visible and game.panel_name == "build", "Build opens its panel.")
+	game.begin_place("forestry")
+	_expect(game.placing == "forestry" and not game._place_confirm.disabled, "Placement starts on a valid spot.")
+	game._confirm_place()
+	_expect(_count(game.sim, "forestry") == 1, "Confirming places a Forestry camp.")
+	_expect(game.sim.money == money - 110, "Placing a building pays its cost.")
+	var camp := _first(game.sim, "forestry")
+	game.inspect_facility(camp)
+	_expect(game.panel_name == "facility" and game._sheet_content.title() == "Forestry camp", "Inspecting a building opens its panel.")
+	game.close_panel()
+	game.world.look_at_tile(game.sim.facility_center(game.sim.facilities[game.sim.warehouse_id]), 1.0)
+	await _frames(2)
+	var store_point: Vector2 = game.world.tile_to_screen(game.sim.facility_center(game.sim.facilities[game.sim.warehouse_id]), 0.4)
+	await _click(store_point)
+	_expect(game.panel_name == "facility" and game.panel_arg == game.sim.warehouse_id, "Clicking a building opens its panel.")
+	game.close_panel()
+	var focus_before: Vector2 = game.world.focus
+	await _drag(store_point, store_point + Vector2(140, 60))
+	_expect(game.world.focus.distance_to(focus_before) > 1.0 and game.panel_name == "", "Dragging moves the map without selecting anything.")
+	store_point = game.world.tile_to_screen(game.sim.facility_center(game.sim.facilities[game.sim.warehouse_id]), 0.4)
+	await _touch(store_point)
+	_expect(game.panel_name == "facility", "Tapping a building with a finger opens its panel.")
+	for panel in ["production", "orders", "stock", "valley", "workers", "bridge"]:
+		game.open_panel(panel)
+		await _frames(2)
+		_expect(game._sheet.visible and game.panel_name == panel, "The %s panel opens." % panel)
+	game.close_panel()
+	game.set_speed(3)
+	await _frames(20)
+	_expect(game.speed_index == 3, "The speed buttons change the pace.")
+	game.set_speed(1)
+	game._rotate(-1)
+	_expect(game.world.view == 3, "Turning left wraps through the four views.")
+
+	game.menu_requested.emit()
+	_expect(_visible("PauseScreen") and game.suspended, "The menu pauses the depot.")
+	var paused_at: float = game.sim.time
+	await _frames(10)
+	_expect(game.sim.time == paused_at, "No time passes while the menu is open.")
 	_press("SaveGame")
 	_expect(_label("MenuStatus").text == "Depot saved.", "Save Game reports success.")
-	_expect(data.load_depot() == {"view": 3}, "Save Game stores the current view.")
+	saved = data.load_depot()
+	_expect(saved.get("view", -1) == 3, "Save Game stores the current view.")
 
 	_press("PauseSettings")
 	_expect(_visible("SettingsScreen"), "Settings opens from the depot menu.")
@@ -42,8 +91,9 @@ func _run() -> void:
 	_expect(_visible("PauseScreen"), "Apply returns to the depot menu.")
 	_expect(is_equal_approx(AudioServer.get_bus_volume_linear(0), 0.37), "Settings changes master audio.")
 	_press("Resume")
-	_press("RotateLeft")
-	_press("DepotMenu")
+	_expect(not game.suspended, "Resume restarts the depot.")
+	game._rotate(-1)
+	game.menu_requested.emit()
 	_press("ReturnToTitle")
 	_expect(_visible("TitleScreen"), "Save & Return to Title opens the title screen.")
 
@@ -52,8 +102,10 @@ func _run() -> void:
 	if await _open_title():
 		_expect(not _button("Continue").disabled, "Continue is available after reopening the scene.")
 		_press("Continue")
-		_expect(_label("ViewLabel").text == "Southwest", "Continue restores the saved view.")
-		_press("DepotMenu")
+		game = _game()
+		_expect(game.world.view == 2, "Continue restores the saved view.")
+		_expect(_count(game.sim, "forestry") == 1, "Continue restores the depot's buildings.")
+		game.menu_requested.emit()
 		_press("ReturnToTitle")
 		_press("TitleSettings")
 		var reopened_volume := current_scene.get_node("%Volume") as HSlider
@@ -64,23 +116,27 @@ func _run() -> void:
 		_press("NewGame")
 		_expect(_visible("ConfirmScreen"), "New Game prompts before replacing a save.")
 		_press("CancelReplace")
-		_expect(data.load_depot() == {"view": 2}, "Keeping the depot preserves its save.")
+		_expect(data.load_depot().get("view", -1) == 2, "Keeping the depot preserves its save.")
 		_press("NewGame")
 		_press("ReplaceDepot")
-		_expect(data.load_depot() == {"view": 0}, "Replacing the depot resets the view.")
+		saved = data.load_depot()
+		_expect(saved.get("view", -1) == 0 and saved["sim"]["facilities"].size() == 1, "Replacing the depot starts afresh.")
 		_expect(is_equal_approx(data.master_volume, 0.37), "New Game preserves settings.")
 
 	var unsupported := ConfigFile.new()
-	unsupported.set_value("depot", "version", 99)
+	unsupported.set_value("depot", "version", 1)
 	unsupported.set_value("depot", "view", 0)
-	_expect(unsupported.save(sandbox.path_join("depot.cfg")) == OK, "Test writes an unsupported save.")
+	_expect(unsupported.save(sandbox.path_join("depot.cfg")) == OK, "Test writes an old save.")
 	if await _open_title():
 		_expect(_button("Continue").disabled, "Unsupported saves cannot be continued.")
 		_expect(not _label("TitleStatus").text.is_empty(), "The title explains why Continue is unavailable.")
 
 	_cleanup(sandbox)
+	# Let the audio thread release the ambience before the engine shuts down.
+	current_scene.queue_free()
+	await create_timer(0.8).timeout
 	if _failures == 0:
-		print("Smoke checks passed: title, depot, rotation, save, restore and settings.")
+		print("Smoke checks passed: title, new game, building, panels, views, menu, save, restore and settings.")
 	quit(1 if _failures else 0)
 
 
@@ -90,6 +146,69 @@ func _open_title() -> bool:
 	if error == OK:
 		await scene_changed
 	return error == OK
+
+
+func _game() -> Control:
+	return current_scene.get_node("%GameScreen")
+
+
+func _count(sim: RefCounted, type: String) -> int:
+	return sim.count_facilities(type) + sim.facilities.values().filter(func(f): return f.type == type and not f.built).size()
+
+
+func _first(sim: RefCounted, type: String) -> int:
+	for facility in sim.facilities.values():
+		if facility.type == type:
+			return facility.id
+	return 0
+
+
+func _click(point: Vector2) -> void:
+	for pressed in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.pressed = pressed
+		event.position = point
+		event.global_position = point
+		root.push_input(event, true)
+		await process_frame
+
+
+func _drag(from: Vector2, to: Vector2) -> void:
+	var down := InputEventMouseButton.new()
+	down.button_index = MOUSE_BUTTON_LEFT
+	down.pressed = true
+	down.position = from
+	root.push_input(down, true)
+	var last := from
+	for step in range(1, 9):
+		var motion := InputEventMouseMotion.new()
+		motion.position = from.lerp(to, step / 8.0)
+		motion.relative = motion.position - last
+		motion.button_mask = MOUSE_BUTTON_MASK_LEFT
+		last = motion.position
+		root.push_input(motion, true)
+		await process_frame
+	var up := down.duplicate()
+	up.pressed = false
+	up.position = to
+	root.push_input(up, true)
+	await process_frame
+
+
+func _touch(point: Vector2) -> void:
+	for pressed in [true, false]:
+		var event := InputEventScreenTouch.new()
+		event.index = 0
+		event.pressed = pressed
+		event.position = point
+		root.push_input(event, true)
+		await process_frame
+
+
+func _frames(count: int) -> void:
+	for i in count:
+		await process_frame
 
 
 func _cleanup(sandbox: String) -> void:

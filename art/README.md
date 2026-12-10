@@ -1,0 +1,74 @@
+# Art sources
+
+Every sprite in Little Industries is original. Each one is a small procedural model
+written in Python for Blender and rendered to a transparent PNG. Nothing in `art/` ships
+with the game: `art/.gdignore` keeps Godot out of this folder. The Godot-ready atlases go
+in `assets/sprites/` and the item icons in `assets/icons/items/`.
+
+AGENTS.md asks for ImageGen artwork. No ImageGen tool was available when this prototype
+was built, so the art was modelled and baked in Blender instead. The models are the
+editable originals: change a model, then bake again.
+
+## Rebuild
+
+```bash
+tools/bake_art.sh
+```
+
+This runs `art/bake/bake.py` in Blender 5.3 (set `BLENDER_BIN` to use another copy) and
+then `tools/pack_sprites.py`. A full bake renders about 920 frames into
+`art/bake/out/raw/`, which Git ignores. To re-render part of the set, pass name prefixes
+separated by commas, such as `tools/bake_art.sh sawmill_,w_logger`.
+
+| File | Contents |
+| --- | --- |
+| `bake/lib.py` | Camera, lights, palette, materials and modelling helpers |
+| `bake/models_buildings.py` | Facilities at three tiers, station, platform, track, cottages, hall, bridge stages, sites |
+| `bake/models_nature.py` | Spruce, broadleaf, saplings, stumps, bushes, rocks |
+| `bake/models_people.py` | Workers by role and pose, handcarts, locomotive and wagon |
+| `bake/models_items.py` | Goods piles at three sizes, carried loads and item icons |
+| `bake/bake.py` | The list of every sprite, its frame size, origin and headings |
+| `bake/style_test.py` | A quick style sheet render used while tuning the look |
+
+## Projection
+
+- **Camera.** Orthographic, 30 degrees above the ground, looking along the tile diagonal.
+  A tile renders as a 2:1 diamond 128 pixels wide. The game draws it 64 units wide, so the
+  bake is twice the on-screen size before packing.
+- **Light.** The key light is fixed to the camera and lights every facing from screen
+  left. A cool fill light comes from the right. Shadows fall on a shadow catcher and are
+  recoloured to the palette's ink, `#182B2B`, during packing.
+- **Palette.** The named colours in `lib.PALETTE` follow the design bible: enamel greens,
+  paper, timber, spruce, river blue, brass for highlights and clay for warnings.
+
+## Facings, footprints and pivots
+
+- **Buildings and props** have four facings. Frame `f` shows the model turned a quarter
+  turn `f` times. A building placed with rotation `r` in view `v` uses frame `(r + v) % 4`.
+  Each model's yard, where goods are stacked, faces tile +y at rotation 0.
+- **Workers, handcarts** have eight headings 45 degrees apart in tile space. The game
+  turns the walking direction into the current view before choosing a frame.
+- **Footprints.** Facilities are 2 or 3 tiles square, as in `data/facilities.json`. The
+  model is centred on the footprint's centre. Cottages and the hall sit on the lots in
+  `scripts/sim/world_gen.gd`.
+- **Pivot.** Every frame's pivot is the ground point under the model's centre: `origin`
+  in `out/raw/frames.json`, carried into `assets/sprites/manifest.json` after trimming.
+  Sprites are drawn with that pivot on the projected tile position, so sorting by the
+  pivot's screen y keeps objects in the right order.
+- **Bridge.** Each stage has a back part, drawn behind trains, and from stage 3 two front
+  truss parts (`frontp`, `frontn`) for the near side in each direction. They are anchored
+  at the bridge centre, tile (48.5, 36.5), and offset 0.6 tiles across the track.
+
+## Packing
+
+`tools/pack_sprites.py` trims each frame to its visible pixels and scales it to 75% (62.5%
+for the bridge and platform, which are seen from far away). Each frame gets a 3-pixel
+bleed, and the packer fills 2048-pixel pages. Godot imports the pages losslessly with
+mipmaps. The manifest stores each frame's page, rectangle, pivot and export scale. The
+game sets a sprite's scale to `0.5 / export_scale`.
+
+## Checks
+
+The packed pages were reviewed for clean transparency, shadow edges and palette, and the
+game was screenshotted in all four views at several zoom levels with `tests/render_shot.gd`
+and `tests/ui_shot.gd`.

@@ -1,0 +1,78 @@
+{
+	"warehouse": {
+		"name": "Warehouse", "kind": "store", "size": 3, "role": "hauler", "buildable": false, "requires": [],
+		"blurb": "The shared store. Unassigned workers haul goods between here, your workshops and the platform.",
+		"access": [0, 1], "spots": [[-0.5, 1.05], [0.5, 1.05]], "in_pile": [-1.0, 1.05], "out_pile": [1.0, 1.05],
+		"tiers": [
+			{"name": "Hand carrying", "capacity": 40, "carry": 4, "speed": 1.8, "effect": "Holds 40 of each item. Haulers carry 4 at a time."},
+			{"name": "Handcarts", "capacity": 80, "carry": 8, "speed": 1.8, "cost": 420, "materials": {"boards": 16, "gears": 4}, "labor": 18, "effect": "Holds 80 of each item. Haulers push carts that carry 8."},
+			{"name": "Freight wagons", "capacity": 160, "carry": 14, "speed": 2.2, "cost": 1500, "materials": {"beams": 10, "gears": 10, "blocks": 8}, "labor": 28, "effect": "Holds 160 of each item. Bigger wagons carry 14 and roll faster."}
+		]
+	},
+	"forestry": {
+		"name": "Forestry camp", "kind": "gather", "size": 2, "role": "logger", "buildable": true, "requires": [],
+		"cost": 110, "materials": {}, "labor": 8, "radius": 8, "recipes": ["logs"],
+		"blurb": "Loggers fell mature spruce nearby and replant as they go. Set it beside the forest.",
+		"access": [-0.5, 0.5], "spots": [[-0.5, 0.45], [-0.15, 0.75], [0.1, 0.35]], "in_pile": [0.5, 0.5], "out_pile": [0.5, 0.5],
+		"tiers": [
+			{"name": "Axes", "staff": 2, "speed": 1.0, "yield": 1, "buffer": 10, "effect": "One log a trip."},
+			{"name": "Crosscut saws", "staff": 2, "speed": 1.5, "yield": 2, "buffer": 16, "cost": 320, "materials": {"boards": 10, "gears": 2}, "labor": 14, "effect": "Faster felling and two logs a trip."},
+			{"name": "Steam donkey", "staff": 3, "speed": 2.0, "yield": 3, "buffer": 24, "cost": 1300, "materials": {"beams": 8, "gears": 8, "blocks": 6}, "labor": 24, "effect": "A steam winch hauls three logs a trip and seats a third logger."}
+		]
+	},
+	"sawmill": {
+		"name": "Sawmill", "kind": "maker", "size": 3, "role": "maker", "buildable": true, "requires": ["sawmill"],
+		"cost": 220, "materials": {"logs": 8}, "labor": 14, "recipes": ["boards", "firewood", "beams", "sleepers"],
+		"blurb": "Saws logs into boards, and later beams, sleepers and firewood.",
+		"access": [0, 1], "spots": [[-0.42, 1.0], [0.42, 1.0], [0.0, 1.32]], "in_pile": [-1.0, 0.95], "out_pile": [1.0, 0.95],
+		"tiers": [
+			{"name": "Hand saw", "staff": 2, "speed": 1.0, "buffer": 16, "effect": "Two sawyers and a pit saw."},
+			{"name": "Circular saw", "staff": 2, "speed": 1.8, "buffer": 24, "cost": 520, "materials": {"gears": 6, "boards": 12}, "labor": 18, "effect": "A steam-driven blade. Cuts 80% faster."},
+			{"name": "Automated mill", "staff": 3, "speed": 2.6, "buffer": 36, "cost": 1700, "materials": {"gears": 12, "beams": 10, "blocks": 10}, "labor": 28, "effect": "Roller decks and a third sawyer. The fastest mill in the valley."}
+		]
+	},
+	"workshop": {
+		"name": "Workshop", "kind": "maker", "size": 3, "role": "maker", "buildable": true, "requires": ["workshop"],
+		"cost": 300, "materials": {"boards": 14}, "labor": 16, "recipes": ["crates", "gears", "furniture"],
+		"blurb": "Joiners turn boards into crates, wooden gears and furniture.",
+		"access": [0, 1], "spots": [[-0.42, 1.08], [0.42, 1.08], [0.0, 1.34]], "in_pile": [-1.0, 0.95], "out_pile": [1.0, 0.95],
+		"tiers": [
+			{"name": "Workbench", "staff": 2, "speed": 1.0, "buffer": 10, "effect": "Hand tools and a sturdy bench."},
+			{"name": "Powered tools", "staff": 2, "speed": 1.8, "buffer": 16, "cost": 620, "materials": {"gears": 8, "boards": 12}, "labor": 18, "effect": "A belt drive off a small engine. Works 80% faster."},
+			{"name": "Line shaft shop", "staff": 3, "speed": 2.6, "buffer": 24, "cost": 1800, "materials": {"gears": 14, "beams": 8, "blocks": 8}, "labor": 28, "effect": "An upper floor, a bigger engine and a third joiner."}
+		]
+	},
+	"quarry": {
+		"name": "Quarry", "kind": "maker", "size": 3, "role": "mason", "buildable": true, "requires": ["quarry"],
+		"cost": 280, "materials": {"boards": 12}, "labor": 16, "recipes": ["stone"], "needs_rock": true, "yard_rows": 2,
+		"blurb": "Quarrymen split stone from the outcrop. It must touch the rocky ground.",
+		"access": [0, 1], "spots": [[-0.4, 0.45], [0.4, 0.4], [0.0, 0.7]], "in_pile": [-1.0, 0.95], "out_pile": [1.0, 0.95],
+		"tiers": [
+			{"name": "Picks and wedges", "staff": 2, "speed": 1.0, "buffer": 12, "effect": "Slow, steady hand quarrying."},
+			{"name": "Derrick", "staff": 2, "speed": 1.7, "buffer": 18, "cost": 480, "materials": {"beams": 6, "gears": 4}, "labor": 18, "effect": "A timber derrick lifts stone clear. Works 70% faster."},
+			{"name": "Steam drill", "staff": 3, "speed": 2.5, "buffer": 28, "cost": 1500, "materials": {"gears": 10, "beams": 8, "blocks": 6}, "labor": 26, "effect": "A steam drill and a third quarryman."}
+		]
+	},
+	"stoneyard": {
+		"name": "Stoneyard", "kind": "maker", "size": 3, "role": "mason", "buildable": true, "requires": ["stoneyard"],
+		"cost": 260, "materials": {"boards": 10, "stone": 6}, "labor": 14, "recipes": ["blocks"],
+		"blurb": "Masons dress rough stone into square blocks for footings and piers.",
+		"access": [0, 1], "spots": [[-0.5, 0.75], [0.55, 0.8], [0.0, 1.3]], "in_pile": [-1.0, 0.95], "out_pile": [1.0, 0.95],
+		"tiers": [
+			{"name": "Chisels", "staff": 2, "speed": 1.0, "buffer": 10, "effect": "Mallet and chisel at the banker."},
+			{"name": "Frame saw", "staff": 2, "speed": 1.7, "buffer": 16, "cost": 480, "materials": {"beams": 6, "gears": 6}, "labor": 18, "effect": "A stone saw squares blocks 70% faster."},
+			{"name": "Steam saw", "staff": 3, "speed": 2.5, "buffer": 24, "cost": 1500, "materials": {"gears": 12, "beams": 8, "blocks": 4}, "labor": 26, "effect": "Steam power and a third mason."}
+		]
+	},
+	"framing": {
+		"name": "Framing yard", "kind": "maker", "size": 3, "role": "maker", "buildable": true, "requires": ["framing"],
+		"cost": 420, "materials": {"boards": 16, "beams": 6}, "labor": 18, "recipes": ["frames", "trusses"],
+		"blurb": "Carpenters assemble wall frames for houses and trusses for the bridge.",
+		"access": [0, 1], "spots": [[-0.5, 1.0], [0.5, 1.0], [0.0, 1.32]], "in_pile": [-1.0, 0.95], "out_pile": [1.0, 0.95],
+		"tiers": [
+			{"name": "Hand joinery", "staff": 2, "speed": 1.0, "buffer": 6, "effect": "Mortise, tenon and patience."},
+			{"name": "Gin pole", "staff": 2, "speed": 1.7, "buffer": 8, "cost": 560, "materials": {"beams": 8, "gears": 6}, "labor": 18, "effect": "A hoist stands frames up 70% faster."},
+			{"name": "Steam crane", "staff": 3, "speed": 2.5, "buffer": 12, "cost": 1600, "materials": {"gears": 12, "beams": 10, "blocks": 6}, "labor": 26, "effect": "A steam crane and a third carpenter."}
+		]
+	}
+}

@@ -1,0 +1,541 @@
+extends "res://scripts/ui/panel_base.gd"
+## Inspect one building, Riverbend lot or the bridge: what it is doing, why, and the
+## one action most worth taking.
+
+const WorldGen = preload("res://scripts/sim/world_gen.gd")
+const PRIORITIES := ["Low", "Normal", "High"]
+
+var kind := ""
+var target: Variant
+var _status_box: VBoxContainer
+var _staff_value: Label
+var _staff_note: Label
+var _staff_less: Button
+var _staff_more: Button
+var _output: Label
+var _busy: ProgressBar
+var _buffers: Label
+var _upgrade: Button
+var _upgrade_note: Label
+var _site_rows: Array = []
+var _labour: ProgressBar
+var _priority_buttons := []
+var _pause: Button
+var _demolish: Button
+var _demolish_armed := false
+var _recipe_buttons := {}
+
+
+func _init(owner: Control, what: String, arg: Variant) -> void:
+	super(owner)
+	kind = what
+	target = arg
+
+
+func title() -> String:
+	match kind:
+		"facility":
+			var facility: Sim.Facility = sim.facilities.get(target)
+			return Advisor.facility_name(sim, facility) if facility else "Building"
+		"lot":
+			var contract := _lot_contract()
+			if sim.lots_built[target]:
+				return "Riverbend home" if target != 3 else "Riverbend schoolhouse"
+			return contract.get("title", "Riverbend lot")
+		"bridge":
+			return "The railway bridge"
+	return ""
+
+
+func signature() -> String:
+	match kind:
+		"facility":
+			var facility: Sim.Facility = sim.facilities.get(target)
+			if facility == null:
+				return "gone"
+			var enabled := ",".join(facility.enabled)
+			var unlocked := []
+			for recipe in sim.data.facilities[facility.type].get("recipes", []):
+				unlocked.append(int(sim.recipe_unlocked(recipe)))
+			return "%d%d%d%s%s" % [facility.tier, int(facility.built), facility.site, enabled, str(unlocked)]
+		"lot":
+			var contract := _lot_contract()
+			var order: Sim.Order = sim.orders.get(contract.get("id", ""))
+			return "%d%s" % [int(sim.lots_built[target]), "" if order == null else "%d%d%d" % [int(order.unlocked), int(order.active), int(order.done)]]
+		"bridge":
+			var parts := [str(sim.bridge_stage)]
+			for contract: Dictionary in sim.data.contracts:
+				if contract["type"] == "project":
+					var order: Sim.Order = sim.orders[contract["id"]]
+					parts.append("%d%d" % [int(order.unlocked), int(order.active)])
+			return "".join(parts)
+	return ""
+
+
+func build() -> void:
+	_recipe_buttons.clear()
+	_priority_buttons.clear()
+	_site_rows.clear()
+	_upgrade = null
+	_demolish = null
+	_labour = null
+	match kind:
+		"facility":
+			_build_facility()
+		"lot":
+			_build_lot()
+		"bridge":
+			_build_bridge()
+
+
+func update() -> void:
+	match kind:
+		"facility":
+			_update_facility()
+		"lot", "bridge":
+			_update_site()
+
+
+# --- Facility ------------------------------------------------------------------------------
+
+func _build_facility() -> void:
+	var facility: Sim.Facility = sim.facilities.get(target)
+	if facility == null:
+		add_child(UI.label("This building has been cleared away.", "MutedLabel", 17))
+		return
+	var def: Dictionary = sim.data.facilities[facility.type]
+	var head := UI.hbox(12)
+	var sprite_name := "%s_t%d" % [facility.type, facility.tier] if facility.built else "site_%d" % def["size"]
+	head.add_child(thumbnail(sprite_name, facility.rot, Vector2(110, 96)))
+	var about := UI.vbox(4)
+	about.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if facility.built:
+		about.add_child(UI.label("Tier %d of 3 · %s" % [facility.tier, sim.tier_def(facility)["name"]], "Strong", 17))
+		about.add_child(UI.label(sim.tier_def(facility)["effect"], "MutedLabel", 16, true))
+	else:
+		about.add_child(UI.label("Under construction", "Strong", 17))
+	about.add_child(UI.label(def["blurb"], "MutedLabel", 15, true))
+	head.add_child(about)
+	add_child(head)
+
+	_status_box = UI.vbox(0)
+	add_child(_status_box)
+
+	if not facility.built or facility.site != 0:
+		_site_block(sim.sites.get(facility.site))
+	if facility.built and def["kind"] == "store":
+		_store_block(facility)
+	if facility.built and sim.max_staff(facility) > 0:
+		_staff_block()
+	if facility.built and def["kind"] == "maker":
+		_recipe_block(facility)
+	if facility.built and sim.max_staff(facility) > 0:
+		var output := UI.panel("Card")
+		var box := UI.vbox(6)
+		_output = UI.label("", "", 17, true)
+		box.add_child(_output)
+		var busy_row := UI.hbox(8)
+		busy_row.add_child(UI.label("Busy", "MutedLabel", 15))
+		_busy = UI.progress(0.0, "ProgressSpruce", 8)
+		_busy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		busy_row.add_child(_busy)
+		box.add_child(busy_row)
+		_buffers = UI.label("", "MutedLabel", 15, true)
+		box.add_child(_buffers)
+		output.add_child(box)
+		add_child(output)
+	if facility.built and def["kind"] == "maker":
+		_priority_block()
+	if facility.built:
+		_upgrade_block(facility)
+	if facility.id != sim.warehouse_id:
+		var tools := UI.hbox(8)
+		if facility.built and def["kind"] != "store":
+			_pause = UI.button("", "", "pause", UI.SMALL_TAP)
+			_pause.pressed.connect(_toggle_pause)
+			tools.add_child(_pause)
+		tools.add_child(UI.spacer())
+		_demolish = UI.button("Demolish", "Flat", "demolish", UI.SMALL_TAP)
+		_demolish.add_theme_color_override("font_color", UI.CLAY)
+		_demolish.add_theme_color_override("icon_normal_color", UI.CLAY)
+		_demolish.pressed.connect(_demolish_pressed)
+		tools.add_child(_demolish)
+		add_child(tools)
+
+
+func _store_block(facility: Sim.Facility) -> void:
+	var card := UI.panel("Card")
+	var box := UI.vbox(4)
+	box.add_child(UI.label("Holds %d of each item. Haulers carry %d at a time." % [sim.store_capacity(), sim.carry_capacity()], "", 17, true))
+	box.add_child(UI.label("Every worker without a post hauls from here.", "MutedLabel", 15, true))
+	card.add_child(box)
+	add_child(card)
+
+
+func _staff_block() -> void:
+	var card := UI.panel("Card")
+	var box := UI.vbox(6)
+	var row := UI.hbox(8)
+	row.add_child(UI.icon_image("workers", 24, UI.PAPER))
+	var title := UI.label("Workers", "Strong", 18)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(title)
+	_staff_less = UI.icon_button("minus", "One fewer worker", "", 52)
+	_staff_less.pressed.connect(_step_staff.bind(-1))
+	row.add_child(_staff_less)
+	_staff_value = UI.label("", "Strong", 20)
+	_staff_value.custom_minimum_size.x = 48
+	_staff_value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	row.add_child(_staff_value)
+	_staff_more = UI.icon_button("plus", "One more worker", "", 52)
+	_staff_more.pressed.connect(_step_staff.bind(1))
+	row.add_child(_staff_more)
+	box.add_child(row)
+	_staff_note = UI.label("", "MutedLabel", 15, true)
+	box.add_child(_staff_note)
+	card.add_child(box)
+	add_child(card)
+
+
+func _recipe_block(facility: Sim.Facility) -> void:
+	var recipes: Array = sim.data.facilities[facility.type].get("recipes", [])
+	if recipes.size() <= 1:
+		return
+	var card := UI.panel("Card")
+	var box := UI.vbox(6)
+	box.add_child(UI.label("Products", "Strong", 18))
+	box.add_child(UI.label("It makes whichever switched-on product is furthest below its target.", "MutedLabel", 15, true))
+	var flow := HFlowContainer.new()
+	flow.add_theme_constant_override("h_separation", 8)
+	flow.add_theme_constant_override("v_separation", 8)
+	for recipe in recipes:
+		var item: String = sim.data.recipes[recipe]["outputs"].keys()[0]
+		var button := Button.new()
+		button.toggle_mode = true
+		button.custom_minimum_size = Vector2(0, UI.SMALL_TAP)
+		button.text = sim.data.items[item]["name"]
+		button.icon = Bank.icon(item)
+		button.expand_icon = true
+		button.add_theme_constant_override("icon_max_width", 30)
+		button.add_theme_color_override("icon_normal_color", Color.WHITE)
+		button.add_theme_color_override("icon_pressed_color", Color.WHITE)
+		button.add_theme_color_override("icon_hover_color", Color.WHITE)
+		button.add_theme_color_override("icon_hover_pressed_color", Color.WHITE)
+		if not sim.recipe_unlocked(recipe):
+			button.disabled = true
+			button.icon = UI.icon("lock")
+			button.tooltip_text = "Not discovered yet"
+		else:
+			button.button_pressed = facility.enabled.has(recipe)
+			button.toggled.connect(_toggle_recipe.bind(recipe))
+		var on := UI.box(Color("#3B5A4F"), 7, 10.0, UI.SAGE, 2)
+		button.add_theme_stylebox_override("pressed", on)
+		button.add_theme_stylebox_override("hover_pressed", on)
+		flow.add_child(button)
+		_recipe_buttons[recipe] = button
+	box.add_child(flow)
+	card.add_child(box)
+	add_child(card)
+
+
+func _priority_block() -> void:
+	var row := UI.hbox(8)
+	var label := UI.label("Delivery priority", "MutedLabel", 16)
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(label)
+	var holder := UI.panel("Bar")
+	var segments := UI.hbox(2)
+	var group := ButtonGroup.new()
+	for i in PRIORITIES.size():
+		var b := UI.button(PRIORITIES[i], "Segment", "", 48)
+		b.toggle_mode = true
+		b.button_group = group
+		b.custom_minimum_size.x = 76
+		b.pressed.connect(_set_priority.bind(i))
+		segments.add_child(b)
+		_priority_buttons.append(b)
+	holder.add_child(segments)
+	row.add_child(holder)
+	add_child(row)
+
+
+func _upgrade_block(facility: Sim.Facility) -> void:
+	var tiers: Array = sim.data.facilities[facility.type]["tiers"]
+	if facility.tier >= tiers.size():
+		add_child(UI.label("Fully upgraded.", "MutedLabel", 16))
+		return
+	if facility.site != 0:
+		return
+	var next: Dictionary = tiers[facility.tier]
+	var card := UI.panel("Card")
+	var box := UI.vbox(6)
+	var head := UI.hbox(8)
+	head.add_child(UI.icon_image("upgrade", 24, UI.BRASS))
+	head.add_child(UI.label("Next: %s" % next["name"], "Title", 22))
+	box.add_child(head)
+	box.add_child(UI.label(next["effect"], "", 17, true))
+	box.add_child(materials_row(next["materials"]))
+	box.add_child(UI.label("The building keeps its place and crew while the work is done.", "MutedLabel", 15, true))
+	_upgrade_note = UI.label("", "MutedLabel", 15, true)
+	_upgrade_note.add_theme_color_override("font_color", UI.CLAY)
+	box.add_child(_upgrade_note)
+	_upgrade = UI.button("Upgrade · %s" % UI.money(int(next["cost"])), "Primary")
+	_upgrade.pressed.connect(_do_upgrade)
+	box.add_child(_upgrade)
+	card.add_child(box)
+	add_child(card)
+
+
+func _site_block(site: Sim.Site) -> void:
+	if site == null:
+		return
+	var card := UI.panel("Card")
+	var box := UI.vbox(6)
+	box.add_child(UI.label("Upgrade materials" if site.kind == "upgrade" else "Materials on site", "Strong", 18))
+	for item in site.needs:
+		var row := UI.hbox(8)
+		row.add_child(UI.image(Bank.icon(item), Vector2(30, 30)))
+		var name := UI.label(sim.data.items[item]["name"], "", 17)
+		name.custom_minimum_size.x = 120
+		row.add_child(name)
+		var bar := UI.progress(0.0, "ProgressBrass", 8)
+		bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(bar)
+		var count := UI.label("", "", 17)
+		count.custom_minimum_size.x = 56
+		count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		row.add_child(count)
+		box.add_child(row)
+		_site_rows.append({"site": site.id, "item": item, "bar": bar, "count": count})
+	var labour := UI.hbox(8)
+	labour.add_child(UI.icon_image("build", 26, UI.PAPER))
+	var name := UI.label("Building work", "", 17)
+	name.custom_minimum_size.x = 120
+	labour.add_child(name)
+	_labour = UI.progress(0.0, "ProgressSpruce", 8)
+	_labour.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	labour.add_child(_labour)
+	labour.add_child(UI.spacer(56))
+	box.add_child(labour)
+	card.add_child(box)
+	add_child(card)
+
+
+func _update_facility() -> void:
+	var facility: Sim.Facility = sim.facilities.get(target)
+	if facility == null:
+		return
+	UI.clear(_status_box)
+	_status_box.add_child(status_card(Advisor.explain(sim, facility)))
+	_update_site()
+	if _staff_value:
+		var cap := sim.max_staff(facility)
+		_staff_value.text = "%d/%d" % [facility.staff.size(), cap]
+		_staff_less.disabled = facility.staff_target <= 0
+		_staff_more.disabled = facility.staff_target >= cap or sim.free_workers() <= 0
+		var free := sim.free_workers()
+		var note := ""
+		if facility.staff_target > facility.staff.size():
+			note = "Waiting for a free worker. "
+		if free > 0:
+			note += "%d free %s %s goods." % [free, "worker" if free == 1 else "workers", "hauls" if free == 1 else "haul"]
+		else:
+			note += "No free workers left to haul. Hire more from the worker count at the top."
+		if facility.staff_target < cap and facility.tier < 3 and cap < 3 and facility.staff_target == cap:
+			note += " The top tier seats a third worker."
+		_staff_note.text = note
+	if _output:
+		var made := 0
+		for value in facility.made:
+			made += value
+		var window := sim.stat_window()
+		var item := ""
+		if facility.recipe != "":
+			item = Advisor.item_name(sim, sim.data.recipes[facility.recipe]["outputs"].keys()[0])
+		elif sim.data.facilities[facility.type]["kind"] == "gather":
+			item = "logs"
+		_output.text = "Made %d %s in the last %s." % [made, item if item != "" else "goods", _span(window)] if made > 0 or item != "" else "Nothing made yet."
+		_busy.value = Advisor.utilisation(facility)
+		var parts := []
+		for item_id in facility.inbuf:
+			if facility.inbuf[item_id] > 0:
+				parts.append("%d %s waiting to be used" % [facility.inbuf[item_id], Advisor.item_name(sim, item_id)])
+		for item_id in facility.outbuf:
+			if facility.outbuf[item_id] > 0:
+				parts.append("%d %s ready to collect" % [facility.outbuf[item_id], Advisor.item_name(sim, item_id)])
+		_buffers.text = "In the yard: " + ", ".join(parts) + "." if not parts.is_empty() else "The yard is empty."
+	for recipe in _recipe_buttons:
+		var button: Button = _recipe_buttons[recipe]
+		var current: bool = recipe == facility.recipe and facility.status == Sim.Status.WORKING
+		button.add_theme_color_override("font_color", UI.BRASS if current else UI.PAPER)
+		button.add_theme_color_override("font_pressed_color", UI.BRASS if current else UI.PAPER)
+	for i in _priority_buttons.size():
+		_priority_buttons[i].set_pressed_no_signal(i == facility.priority)
+	if _pause:
+		_pause.text = "Resume" if facility.paused else "Pause"
+		_pause.icon = UI.icon("play" if facility.paused else "pause")
+	if _upgrade:
+		var error := sim.upgrade_error(facility)
+		_upgrade.disabled = error != ""
+		_upgrade_note.text = error + "." if error != "" else ""
+		_upgrade_note.visible = error != ""
+	if _demolish:
+		var refund := int(sim.data.facilities[facility.type]["cost"]) / 2
+		if not facility.built:
+			refund = int(sim.data.facilities[facility.type]["cost"])
+		_demolish.text = "Tap again to demolish (refund %s)" % UI.money(refund) if _demolish_armed else "Demolish"
+
+
+func _span(seconds: float) -> String:
+	if seconds < 90.0:
+		return "%d seconds" % roundi(seconds)
+	return "%d minutes" % roundi(seconds / 60.0)
+
+
+func _update_site() -> void:
+	var labour_site: Sim.Site = null
+	for row in _site_rows:
+		var site: Sim.Site = sim.sites.get(row["site"])
+		if site == null:
+			continue
+		labour_site = site
+		var need: int = site.needs[row["item"]]
+		var have: int = mini(site.delivered.get(row["item"], 0), need)
+		row["bar"].value = float(have) / maxf(need, 1)
+		row["count"].text = "%d/%d" % [have, need]
+	if _labour and labour_site:
+		_labour.value = labour_site.labor_done / maxf(labour_site.labor, 1.0)
+
+
+func _step_staff(step: int) -> void:
+	var facility: Sim.Facility = sim.facilities.get(target)
+	if facility:
+		game.command_feedback(sim.cmd_set_staff(facility.id, facility.staff_target + step))
+		update()
+
+
+func _toggle_recipe(on: bool, recipe: String) -> void:
+	sim.cmd_set_recipe(target, recipe, on)
+	game.command_feedback(true)
+
+
+func _set_priority(index: int) -> void:
+	sim.cmd_set_priority(target, index)
+	game.command_feedback(true)
+
+
+func _toggle_pause() -> void:
+	var facility: Sim.Facility = sim.facilities.get(target)
+	if facility:
+		sim.cmd_set_paused(facility.id, not facility.paused)
+		game.command_feedback(true)
+		update()
+
+
+func _do_upgrade() -> void:
+	var ok := sim.cmd_upgrade(target)
+	game.command_feedback(ok, "place")
+	if ok:
+		game.toast("Upgrade started. Haulers are bringing the materials.", "upgrade")
+		game.reopen()
+
+
+func _demolish_pressed() -> void:
+	if not _demolish_armed:
+		_demolish_armed = true
+		game.audio.ui("tap")
+		update()
+		return
+	var ok := sim.cmd_demolish(target)
+	game.command_feedback(ok, "demolish")
+	if ok:
+		game.close_panel()
+
+
+# --- Lots and the bridge -------------------------------------------------------------------
+
+func _lot_contract() -> Dictionary:
+	for contract: Dictionary in sim.data.contracts:
+		if int(contract.get("lot", -1)) == target:
+			return contract
+	return {}
+
+
+func _build_lot() -> void:
+	var lot: Dictionary = WorldGen.LOTS[target]
+	var contract := _lot_contract()
+	var head := UI.hbox(12)
+	head.add_child(thumbnail(lot["sprite"], 0, Vector2(110, 96)))
+	var about := UI.vbox(4)
+	about.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if sim.lots_built[target]:
+		about.add_child(UI.label("Home to the depot's families.", "Strong", 17, true))
+		about.add_child(UI.label("Every home in Riverbend adds beds, so you can hire more workers.", "MutedLabel", 16, true))
+	elif not contract.is_empty():
+		about.add_child(UI.label(contract["blurb"], "", 17, true))
+	head.add_child(about)
+	add_child(head)
+	if sim.lots_built[target] or contract.is_empty():
+		return
+	var order: Sim.Order = sim.orders[contract["id"]]
+	if not order.unlocked:
+		add_child(UI.label("This plot opens later in the chapter.", "MutedLabel", 16))
+		return
+	add_child(UI.label("Room for %d more workers · reward %s" % [contract.get("housing", 0), UI.money(contract.get("reward", 0))], "Strong", 17))
+	if order.active:
+		_site_block(sim.sites.get(order.site))
+	else:
+		add_child(UI.label("Needs:", "MutedLabel", 15))
+		add_child(materials_row(contract["needs"]))
+		var start := UI.button("Start building", "Primary")
+		start.pressed.connect(_start_contract.bind(contract["id"]))
+		add_child(start)
+
+
+func _build_bridge() -> void:
+	var names := ["Survey", "Foundations", "Piers", "Trusses", "Deck and track"]
+	add_child(UI.label("The Valley Railway will run on across the river once the bridge is finished. Each phase needs materials and builders.", "", 17, true))
+	var stages := UI.vbox(6)
+	for stage in range(1, 5):
+		var row := UI.hbox(10)
+		var done := sim.bridge_stage >= stage
+		row.add_child(UI.icon_image("check" if done else ("goal" if sim.bridge_stage + 1 == stage else "lock"), 22,
+			UI.SAGE if done else (UI.BRASS if sim.bridge_stage + 1 == stage else Color("#5F7670"))))
+		row.add_child(UI.label(names[stage], "Strong" if sim.bridge_stage + 1 == stage else "", 18))
+		stages.add_child(row)
+	add_child(stages)
+	for contract: Dictionary in sim.data.contracts:
+		if contract["type"] != "project":
+			continue
+		var order: Sim.Order = sim.orders[contract["id"]]
+		if order.done or not order.unlocked:
+			continue
+		var card := UI.panel("Paper")
+		var box := UI.vbox(6)
+		box.add_child(UI.label(contract["title"], "InkTitle", 24))
+		box.add_child(UI.label(contract["blurb"], "InkMuted", 16, true))
+		card.add_child(box)
+		add_child(card)
+		if order.active:
+			_site_block(sim.sites.get(order.site))
+		else:
+			box.add_child(materials_row(contract["needs"], {}, true))
+			var label := "Begin this phase"
+			if int(contract.get("cost", 0)) > 0:
+				label += " · " + UI.money(contract["cost"])
+			var start := UI.button(label, "Primary")
+			start.disabled = sim.money < int(contract.get("cost", 0))
+			start.pressed.connect(_start_contract.bind(contract["id"]))
+			box.add_child(start)
+		return
+	if sim.chapter_done:
+		add_child(UI.label("The bridge is open. Trains now run on to the Iron Hills.", "Strong", 18, true))
+	elif sim.bridge_stage == 0:
+		add_child(UI.label("The railway will ask for the bridge once you can dress stone. Keep following the goals.", "MutedLabel", 16, true))
+
+
+func _start_contract(id: String) -> void:
+	var ok := sim.cmd_set_order(id, true)
+	game.command_feedback(ok, "stamp")
+	if ok:
+		game.reopen()
