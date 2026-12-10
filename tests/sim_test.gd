@@ -1,0 +1,83 @@
+extends SceneTree
+## Headless checks of the simulation: a save survives the config text format and resumes
+## exactly, and a scripted player finishes the chapter in about an hour.
+
+const Sim = preload("res://scripts/sim/sim.gd")
+const Bot = preload("res://scripts/sim/bot.gd")
+
+var _failures := 0
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	_round_trip()
+	_chapter()
+	if _failures == 0:
+		print("Simulation checks passed: save round trip and chapter balance.")
+	quit(1 if _failures else 0)
+
+
+func _round_trip() -> void:
+	var original := Sim.new()
+	original.new_game(7)
+	var bot := Bot.new(original)
+	bot.quiet = true
+	_advance(original, bot, 6.0)
+	var config := ConfigFile.new()
+	config.set_value("depot", "sim", original.save_state())
+	var restored_config := ConfigFile.new()
+	_expect(restored_config.parse(config.encode_to_text()) == OK, "A saved depot parses back from text.")
+	var restored := Sim.new()
+	_expect(restored.load_state(restored_config.get_value("depot", "sim", {})), "A saved depot loads.")
+	_expect(restored.facilities.size() == original.facilities.size(), "Loading keeps every building.")
+	_expect(restored.workers.size() == original.workers.size(), "Loading keeps every worker.")
+	for i in 2 * 600:
+		original.tick()
+		restored.tick()
+		original.events.clear()
+		restored.events.clear()
+	_expect(original.money == restored.money, "A loaded depot earns exactly what the original does (%d vs %d)." % [original.money, restored.money])
+	_expect(original.stock == restored.stock, "A loaded depot keeps the same stock.")
+	var same_places := true
+	for i in original.workers.size():
+		if original.workers[i].pos.distance_to(restored.workers[i].pos) > 0.001:
+			same_places = false
+	_expect(same_places, "A loaded depot moves its workers exactly as the original does.")
+
+	var broken := original.save_state()
+	broken["version"] = 99
+	_expect(not Sim.new().load_state(broken), "Saves from another version are refused.")
+
+
+func _chapter() -> void:
+	var sim := Sim.new()
+	sim.new_game(7)
+	var bot := Bot.new(sim)
+	bot.quiet = true
+	var limit := 90.0 * 60.0
+	while not sim.chapter_done and sim.time < limit:
+		sim.tick()
+		bot.step()
+		sim.events.clear()
+	var minutes := sim.time / 60.0
+	for i in 20:
+		sim.tick()
+	_expect(sim.chapter_done, "The scripted player finishes the bridge within 90 minutes.")
+	_expect(minutes >= 40.0 and minutes <= 75.0, "The chapter takes about an hour (%.1f minutes)." % minutes)
+	_expect(sim.goal_index >= sim.data.goals.size(), "Every goal is completed by the end of the chapter.")
+
+
+func _advance(sim: Sim, bot: Bot, minutes: float) -> void:
+	for i in int(minutes * 600):
+		sim.tick()
+		bot.step()
+		sim.events.clear()
+
+
+func _expect(condition: bool, message: String) -> void:
+	if not condition:
+		_failures += 1
+		push_error(message)

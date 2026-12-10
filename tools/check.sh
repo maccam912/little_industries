@@ -6,8 +6,9 @@ run_log="$(mktemp)"
 trap 'rm -f "$run_log"' EXIT
 {
     "$godot_bin" --headless --path "$project" --editor --import &&
+    "$godot_bin" --headless --path "$project" --script res://tests/sim_test.gd &&
     "$godot_bin" --headless --path "$project" --script res://tests/smoke.gd
 } 2>&1 | tee "$run_log"
-if grep -Eq '(SCRIPT ERROR:|Parse Error:|^ERROR:)' "$run_log"; then
+if grep -Eq '(SCRIPT ERROR:|Parse Error:|^ERROR:|^WARNING:)' "$run_log"; then
     exit 1
 fi

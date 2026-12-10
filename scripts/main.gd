@@ -1,13 +1,16 @@
 extends Control
+## Title, menus and settings around the game screen. The valley plays behind the title.
 
-const DepotView = preload("res://scripts/depot_view.gd")
+const Sim = preload("res://scripts/sim/sim.gd")
+const GameScreen = preload("res://scripts/game/game_screen.gd")
 
-enum Screen { TITLE, DEPOT, PAUSE, SETTINGS, CONFIRM }
+enum Screen { TITLE, GAME, PAUSE, SETTINGS, CONFIRM }
 
+const NEW_GAME_SEED := 7
+
+@onready var game: GameScreen = %GameScreen
+@onready var shade: ColorRect = %Shade
 @onready var title: Control = %TitleScreen
-@onready var depot: Control = %DepotScreen
-@onready var depot_view: DepotView = %DepotView
-@onready var hud: Control = %DepotHud
 @onready var menu: Control = %PauseScreen
 @onready var settings: Control = %SettingsScreen
 @onready var confirm: Control = %ConfirmScreen
@@ -16,29 +19,25 @@ enum Screen { TITLE, DEPOT, PAUSE, SETTINGS, CONFIRM }
 @onready var title_status: Label = %TitleStatus
 @onready var menu_status: Label = %MenuStatus
 @onready var settings_status: Label = %SettingsStatus
-@onready var view_label: Label = %ViewLabel
 @onready var volume: HSlider = %Volume
 @onready var volume_label: Label = %VolumeLabel
 @onready var orientation: OptionButton = %Orientation
 
 var _screen := Screen.TITLE
 var _settings_return := Screen.TITLE
-var _view := 0
+var _playing := false
 
 
 func _ready() -> void:
 	%Quit.visible = not OS.has_feature("mobile")
 	%OrientationRow.visible = OS.has_feature("mobile")
-	orientation.add_item("Portrait")
-	orientation.add_item("Landscape")
+	for option in LocalData.ORIENTATIONS:
+		orientation.add_item(option)
 	%Continue.pressed.connect(_continue_game)
 	%NewGame.pressed.connect(_request_new_game)
 	%TitleSettings.pressed.connect(_open_settings)
-	%Quit.pressed.connect(get_tree().quit)
-	%RotateLeft.pressed.connect(_rotate.bind(-1))
-	%RotateRight.pressed.connect(_rotate.bind(1))
-	%DepotMenu.pressed.connect(_show.bind(Screen.PAUSE))
-	%Resume.pressed.connect(_show.bind(Screen.DEPOT))
+	%Quit.pressed.connect(_quit)
+	%Resume.pressed.connect(_show.bind(Screen.GAME))
 	%SaveGame.pressed.connect(_save_game)
 	%PauseSettings.pressed.connect(_open_settings)
 	%ReturnToTitle.pressed.connect(_save_and_return)
@@ -47,6 +46,9 @@ func _ready() -> void:
 	%ApplySettings.pressed.connect(_apply_settings)
 	%CancelSettings.pressed.connect(_close_settings)
 	volume.value_changed.connect(_update_volume_label)
+	game.menu_requested.connect(_show.bind(Screen.PAUSE))
+	game.autosave_requested.connect(_autosave)
+	get_tree().auto_accept_quit = false
 
 	get_window().size_changed.connect(_update_layout)
 	_update_layout()
@@ -57,10 +59,25 @@ func _ready() -> void:
 func _notification(what: int) -> void:
 	if not is_node_ready():
 		return
-	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		_go_back()
-	elif what == NOTIFICATION_APPLICATION_PAUSED and _depot_open():
-		LocalData.save_depot(_view)
+	match what:
+		NOTIFICATION_WM_GO_BACK_REQUEST:
+			_go_back()
+		NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT:
+			if _playing:
+				_autosave()
+		NOTIFICATION_WM_CLOSE_REQUEST:
+			_quit()
+
+
+func _quit() -> void:
+	if _playing:
+		_autosave()
+	# Stop the sound first so the audio thread can release it before the engine exits.
+	game.suspended = true
+	game.audio.silence()
+	game.audio.process_mode = Node.PROCESS_MODE_DISABLED
+	await get_tree().create_timer(0.3).timeout
+	get_tree().quit()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -71,20 +88,28 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _go_back() -> void:
 	match _screen:
-		Screen.DEPOT: _show(Screen.PAUSE)
-		Screen.PAUSE: _show(Screen.DEPOT)
-		Screen.SETTINGS: _close_settings()
-		Screen.CONFIRM: _show(Screen.TITLE)
+		Screen.GAME:
+			if not game.handle_back():
+				_show(Screen.PAUSE)
+		Screen.PAUSE:
+			_show(Screen.GAME)
+		Screen.SETTINGS:
+			_close_settings()
+		Screen.CONFIRM:
+			_show(Screen.TITLE)
 
 
 func _show(screen: Screen) -> void:
 	_screen = screen
 	title.visible = screen == Screen.TITLE
-	depot.visible = screen == Screen.DEPOT or screen == Screen.PAUSE
-	hud.visible = screen == Screen.DEPOT
 	menu.visible = screen == Screen.PAUSE
 	settings.visible = screen == Screen.SETTINGS
 	confirm.visible = screen == Screen.CONFIRM
+	shade.visible = screen != Screen.GAME
+	shade.color.a = 0.62 if screen in [Screen.TITLE, Screen.CONFIRM] else 0.5
+	game.visible = true
+	game.suspended = screen != Screen.GAME and _playing
+	game.set_hud_visible(screen != Screen.TITLE and screen != Screen.CONFIRM and _playing)
 	if screen == Screen.PAUSE:
 		menu_status.text = ""
 
@@ -96,29 +121,46 @@ func _show(screen: Screen) -> void:
 				new_game_button.grab_focus()
 			else:
 				continue_button.grab_focus()
-		Screen.DEPOT: %DepotMenu.grab_focus()
+		Screen.GAME:
+			var focused := get_viewport().gui_get_focus_owner()
+			if focused:
+				focused.release_focus()
 		Screen.PAUSE: %Resume.grab_focus()
 		Screen.SETTINGS: volume.grab_focus()
 		Screen.CONFIRM: %CancelReplace.grab_focus()
 
 
+## Show the title over the valley: the saved depot if there is one, otherwise a fresh one.
 func _return_to_title() -> void:
-	continue_button.disabled = LocalData.load_depot().is_empty()
+	_playing = false
+	var saved := LocalData.load_depot()
+	continue_button.disabled = saved.is_empty()
 	continue_button.theme_type_variation = &"" if continue_button.disabled else &"PrimaryButton"
 	new_game_button.theme_type_variation = &"PrimaryButton" if continue_button.disabled else &""
 	title_status.text = ""
 	if continue_button.disabled and LocalData.depot_exists():
 		title_status.text = "The saved depot could not be loaded."
+	var sim := Sim.new()
+	if saved.is_empty() or not sim.load_state(saved["sim"]):
+		sim = Sim.new()
+		sim.new_game(NEW_GAME_SEED)
+		if not saved.is_empty():
+			continue_button.disabled = true
+			title_status.text = "The saved depot could not be loaded."
+	game.start_attract(sim, int(saved.get("view", 0)))
 	_show(Screen.TITLE)
 
 
 func _continue_game() -> void:
-	var data := LocalData.load_depot()
-	if data.is_empty():
+	var saved := LocalData.load_depot()
+	var sim := Sim.new()
+	if saved.is_empty() or not sim.load_state(saved["sim"]):
 		_return_to_title()
+		title_status.text = "The saved depot could not be loaded."
 		return
-	_set_view(data["view"])
-	_show(Screen.DEPOT)
+	_playing = true
+	game.start(sim, saved["view"], {"focus": saved["focus"], "zoom": saved["zoom"]})
+	_show(Screen.GAME)
 
 
 func _request_new_game() -> void:
@@ -129,49 +171,42 @@ func _request_new_game() -> void:
 
 
 func _start_new_game() -> void:
-	if LocalData.save_depot(0) != OK:
+	var sim := Sim.new()
+	sim.new_game(NEW_GAME_SEED)
+	_playing = true
+	game.start(sim, 0)
+	if LocalData.save_depot(game.state()) != OK:
 		_return_to_title()
 		title_status.text = "Could not create the depot save."
 		return
-	_set_view(0)
-	_show(Screen.DEPOT)
+	_show(Screen.GAME)
+	game.show_intro()
 
 
-func _rotate(step: int) -> void:
-	_set_view(_view + step)
-
-
-func _set_view(facing: int) -> void:
-	depot_view.facing = facing
-	_view = depot_view.facing
-	view_label.text = DepotView.VIEWS[_view]
+func _autosave() -> void:
+	if _playing:
+		LocalData.save_depot(game.state())
 
 
 func _save_game() -> void:
-	if LocalData.save_depot(_view) == OK:
+	if LocalData.save_depot(game.state()) == OK:
 		menu_status.text = "Depot saved."
 	else:
 		menu_status.text = "Could not save the depot."
 
 
 func _save_and_return() -> void:
-	if LocalData.save_depot(_view) == OK:
+	if LocalData.save_depot(game.state()) == OK:
 		_return_to_title()
 	else:
 		menu_status.text = "Could not save the depot."
-
-
-func _depot_open() -> bool:
-	return _screen == Screen.DEPOT or _screen == Screen.PAUSE or (
-		_screen == Screen.SETTINGS and _settings_return == Screen.PAUSE
-	)
 
 
 func _open_settings() -> void:
 	_settings_return = _screen
 	volume.set_value_no_signal(LocalData.master_volume * 100.0)
 	_update_volume_label(volume.value)
-	orientation.select(int(LocalData.landscape))
+	orientation.select(LocalData.orientation)
 	settings_status.text = ""
 	_show(Screen.SETTINGS)
 
@@ -181,7 +216,7 @@ func _update_volume_label(value: float) -> void:
 
 
 func _apply_settings() -> void:
-	if LocalData.save_settings(volume.value / 100.0, orientation.selected == 1) == OK:
+	if LocalData.save_settings(volume.value / 100.0, orientation.selected) == OK:
 		_close_settings()
 	else:
 		settings_status.text = "Could not save settings."
@@ -220,3 +255,4 @@ func _update_safe_area() -> void:
 	%SafeArea.offset_top = leading.y
 	%SafeArea.offset_right = -trailing.x
 	%SafeArea.offset_bottom = -trailing.y
+	game.set_safe_margins(Vector4(leading.x, leading.y, trailing.x, trailing.y))

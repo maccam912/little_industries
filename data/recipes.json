@@ -1,0 +1,14 @@
+{
+	"logs": {"name": "Fell timber", "inputs": {}, "outputs": {"logs": 1}, "time": 4.0, "requires": []},
+	"stone": {"name": "Quarry stone", "inputs": {}, "outputs": {"stone": 1}, "time": 9.0, "requires": []},
+	"boards": {"name": "Saw boards", "inputs": {"logs": 1}, "outputs": {"boards": 2}, "time": 9.0, "requires": []},
+	"firewood": {"name": "Split firewood", "inputs": {"logs": 1}, "outputs": {"firewood": 3}, "time": 6.0, "requires": ["firewood"]},
+	"beams": {"name": "Square beams", "inputs": {"logs": 2}, "outputs": {"beams": 1}, "time": 12.0, "requires": ["beams"]},
+	"sleepers": {"name": "Cut sleepers", "inputs": {"logs": 1}, "outputs": {"sleepers": 2}, "time": 9.0, "requires": ["sleepers"]},
+	"blocks": {"name": "Dress stone blocks", "inputs": {"stone": 2}, "outputs": {"blocks": 1}, "time": 12.0, "requires": []},
+	"crates": {"name": "Build crates", "inputs": {"boards": 3}, "outputs": {"crates": 1}, "time": 14.0, "requires": []},
+	"gears": {"name": "Cut wooden gears", "inputs": {"boards": 2}, "outputs": {"gears": 1}, "time": 16.0, "requires": ["gears"]},
+	"furniture": {"name": "Make furniture", "inputs": {"boards": 4, "beams": 1}, "outputs": {"furniture": 1}, "time": 28.0, "requires": ["furniture"]},
+	"frames": {"name": "Frame walls", "inputs": {"beams": 2, "boards": 4}, "outputs": {"frames": 1}, "time": 30.0, "requires": []},
+	"trusses": {"name": "Assemble trusses", "inputs": {"beams": 4, "boards": 4}, "outputs": {"trusses": 1}, "time": 45.0, "requires": ["trusses"]}
+}
