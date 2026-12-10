@@ -17,7 +17,7 @@ func _notification(what: int) -> void:
 
 
 func _draw() -> void:
-	var scale_factor := minf(size.x / 21.0, size.y / 13.0)
+	var scale_factor := minf(size.x / 21.0, size.y / 15.0)
 	if scale_factor <= 0.0:
 		return
 	_half_tile = Vector2(scale_factor, scale_factor * 0.5)

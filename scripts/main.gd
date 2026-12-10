@@ -49,7 +49,7 @@ func _ready() -> void:
 	volume.value_changed.connect(_update_volume_label)
 
 	get_window().size_changed.connect(_update_layout)
-	_update_layout.call_deferred()
+	_update_layout()
 	resized.connect(_update_safe_area)
 	_return_to_title()
 
