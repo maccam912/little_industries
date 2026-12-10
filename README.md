@@ -19,11 +19,11 @@ Install Godot **4.7.2** and Git LFS. After cloning, run:
 ```sh
 git lfs install
 git lfs pull
-godot --path .
 tools/check.sh
+godot --path .
 ```
 
-Set `GODOT_BIN` if your 4.7.2 executable has a different name or path. For a local Android debug export, install matching export templates and configure the Android SDK and JDK in Godot.
+The check script imports resources and runs the save and settings smoke test. Set `GODOT_BIN` if your 4.7.2 executable has a different name or path. For a local Android debug export, install matching export templates and configure the Android SDK and JDK in Godot.
 
 ```sh
 mkdir -p build
