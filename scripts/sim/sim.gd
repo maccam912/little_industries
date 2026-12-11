@@ -4,6 +4,8 @@ extends RefCounted
 
 const GameData = preload("res://scripts/sim/game_data.gd")
 const WorldGen = preload("res://scripts/sim/world_gen.gd")
+const CrowdAvoidance = preload("res://scripts/sim/crowd_avoidance.gd")
+const RailTraffic = preload("res://scripts/sim/rail_traffic.gd")
 
 const DT := 0.1
 const SAVE_VERSION := 2
@@ -25,6 +27,10 @@ const TREE_REGROW := 300.0
 const STAT_SLOT := 10.0
 const STAT_SLOTS := 12
 const FULL_ORDER_BONUS := 1.15
+const BRIDGE_DECK := Rect2(WorldGen.BRIDGE_X0, WorldGen.TRACK_Y, WorldGen.BRIDGE_X1 - WorldGen.BRIDGE_X0 + 1, 1)
+const BRIDGE_APPROACH := Rect2(WorldGen.BRIDGE_X0 - 1, WorldGen.TRACK_Y, BRIDGE_DECK.size.x + 2, 1)
+const RAIL_WARNING := 1.25
+const RAIL_CLEARANCE := 0.14
 
 enum Status { BUILDING, WORKING, WAIT_INPUT, OUTPUT_FULL, NO_STAFF, TARGET_MET, NO_RESOURCE, PAUSED, UPGRADING, STAFF_AWAY }
 enum Train { AWAY, ARRIVING, LOADING, LEAVING }
@@ -85,6 +91,9 @@ class Worker:
 	var think := 0.0
 	var at_post := false
 	var hurry := false
+	var walking := false
+	var rail_retry := 0.0
+	var bridge_retreat_x := -1.0
 
 
 class Site:
@@ -128,6 +137,7 @@ var wagons := 2
 var train_phase := Train.AWAY
 var train_t := 0.0
 var train_day := 0
+var freight_eastbound := false
 var bridge_stage := 0
 var chapter_done := false
 var goal_index := 0
@@ -141,8 +151,9 @@ var siding_stock := {}
 var siding_reserved := {}
 var siding_incoming := {}
 var branch_leg := 0
+var branch_delay := 0.0
 var branch_clock: float:
-	get: return day_time
+	get: return day_time - branch_delay
 var locomotive_name := "Riverbend No. 1"
 var locomotive_commissioned := false
 var pending_trial := false
@@ -186,6 +197,10 @@ var stat_clock := 0.0
 var events := []
 
 var _astar := AStarGrid2D.new()
+var _crowd := CrowdAvoidance.new()
+var _bridge_reserved := false
+var _rail_warning_areas: Array[Rect2] = []
+var _rail_sweeps: Array[Rect2] = []
 var _available := {}
 var _demand := {}
 var _requests_cache := []
@@ -530,11 +545,8 @@ func branch_capacity() -> int:
 
 func branch_x() -> float:
 	if branch_leg == 3:
-		return 28.0
-	var east := regional_site(2).x
-	if branch_clock < 31.0:
-		return lerpf(28.0, east, smoothstep(10.0, 31.0, branch_clock))
-	return lerpf(east, 28.0, smoothstep(45.0, 66.0, branch_clock))
+		return RailTraffic.BRANCH_DEPOT_X
+	return RailTraffic.branch_engine_x(branch_clock, regional_site(2).x)
 
 
 func _branch_takes(item: String) -> bool:
@@ -544,7 +556,7 @@ func _branch_takes(item: String) -> bool:
 
 
 func _tick_branch() -> void:
-	if branch_leg == 0 and day_time >= 10.0:
+	if branch_leg == 0 and branch_clock >= RailTraffic.BRANCH_DEPARTURE:
 		branch_leg = 1
 		if route_mode != "ore" and _first_building("orchard") != null:
 			var allocation := branch_capacity() if route_mode == "orchard" else branch_capacity() / 2
@@ -554,7 +566,7 @@ func _tick_branch() -> void:
 			if empties > 0:
 				stock["crates"] -= empties
 				branch_cargo["crates"] = empties
-	elif branch_leg == 1 and day_time >= 31.0:
+	elif branch_leg == 1 and branch_clock >= RailTraffic.BRANCH_ARRIVAL:
 		branch_leg = 2
 		if branch_cargo.has("crates"):
 			siding_stock["crates"] = siding_stock.get("crates", 0) + branch_cargo["crates"]
@@ -577,7 +589,7 @@ func _tick_branch() -> void:
 						branch_cargo[item] = branch_cargo.get(item, 0) + 1
 						room -= 1
 						loading = true
-	elif branch_leg == 2 and day_time >= 66.0:
+	elif branch_leg == 2 and branch_clock >= RailTraffic.BRANCH_HOME:
 		branch_leg = 3
 		branch_last_delivery = branch_cargo.duplicate()
 		for item in branch_cargo:
@@ -680,6 +692,7 @@ func tick() -> void:
 	for facility: Facility in facilities.values():
 		_tick_facility(facility)
 	_assign_staff()
+	_crowd.rebuild(workers)
 	for worker: Worker in workers:
 		_tick_worker(worker)
 	stat_clock += DT
@@ -694,13 +707,22 @@ func tick() -> void:
 
 
 func _tick_day() -> void:
+	var has_shuttle := flags.has("siding")
+	var previous_branch := branch_x() if has_shuttle else RailTraffic.BRANCH_DEPOT_X
+	var previous_freight := freight_front()
 	day_time += DT
 	if day_time >= DAY_LENGTH:
 		day_time -= DAY_LENGTH
 		day += 1
-		branch_leg = 0
+		if branch_leg in [1, 2]:
+			branch_delay -= DAY_LENGTH
+		else:
+			branch_leg = 0
+			branch_delay = 0.0
 		events.append({"type": "day", "day": day})
-	if flags.has("siding"):
+	if has_shuttle:
+		if not _branch_can_advance(previous_branch, branch_x()):
+			branch_delay += DT
 		_tick_branch()
 	match train_phase:
 		Train.AWAY:
@@ -714,7 +736,8 @@ func _tick_day() -> void:
 				if trial_service:
 					events.append({"type": "trial_arriving"})
 		Train.ARRIVING:
-			train_t += DT
+			if _freight_can_advance(previous_freight, RailTraffic.freight_arrival_x((train_t + DT) / TRAIN_APPROACH)):
+				train_t += DT
 			if train_t >= TRAIN_APPROACH:
 				train_phase = Train.LOADING
 				train_t = 0.0
@@ -724,7 +747,8 @@ func _tick_day() -> void:
 			if train_t >= TRAIN_DWELL:
 				_depart()
 		Train.LEAVING:
-			train_t += DT
+			if _freight_can_advance(previous_freight, RailTraffic.freight_departure_x((train_t + DT) / TRAIN_LEAVE, freight_eastbound)):
+				train_t += DT
 			if train_t >= TRAIN_LEAVE:
 				train_phase = Train.AWAY
 				train_t = 0.0
@@ -733,6 +757,7 @@ func _tick_day() -> void:
 					flags["engine"] = true
 					_refresh_unlocks()
 					events.append({"type": "regional_chapter_done", "chapter": 5})
+	_update_rail_crossings(previous_freight, previous_branch)
 
 
 func seconds_to_train() -> float:
@@ -741,6 +766,79 @@ func seconds_to_train() -> float:
 	if train_day == day:
 		return DAY_LENGTH - day_time + TRAIN_ARRIVES
 	return maxf(TRAIN_ARRIVES - day_time, 0.0)
+
+
+func freight_front() -> float:
+	return _freight_front_ahead(0.0)
+
+
+func _freight_front_ahead(seconds: float) -> float:
+	var elapsed := train_t + seconds
+	match train_phase:
+		Train.ARRIVING:
+			return RailTraffic.freight_arrival_x(elapsed / TRAIN_APPROACH)
+		Train.LOADING:
+			return RailTraffic.freight_departure_x((elapsed - TRAIN_DWELL) / TRAIN_LEAVE, chapter_done)
+		Train.LEAVING:
+			return RailTraffic.freight_departure_x(elapsed / TRAIN_LEAVE, freight_eastbound)
+	return RailTraffic.FREIGHT_HIDDEN_X
+
+
+func _freight_can_advance(from: float, to: float) -> bool:
+	var cars := wagons + int(flags.has("mail_charter"))
+	return _rail_can_advance(RailTraffic.freight_footprint(from, from, cars), RailTraffic.freight_footprint(from, to, cars))
+
+
+func _branch_can_advance(from: float, to: float) -> bool:
+	if is_equal_approx(from, to):
+		return true
+	var east := regional_site(2).x
+	for wagon in [false, true]:
+		if not _rail_can_advance(RailTraffic.branch_footprint(from, from, east, wagon),
+				RailTraffic.branch_footprint(from, to, east, wagon)):
+			return false
+	return true
+
+
+func _rail_can_advance(current: Rect2, sweep: Rect2) -> bool:
+	var clearance := sweep.grow(RAIL_CLEARANCE)
+	# Leave space on both banks for pedestrians who have already committed to crossing.
+	var approaching_from_west := current.end.x <= BRIDGE_DECK.position.x and sweep.end.x > current.end.x
+	var approaching_from_east := current.position.x >= BRIDGE_DECK.end.x and sweep.position.x < current.position.x
+	var entering_bridge := chapter_done and sweep.intersects(BRIDGE_APPROACH) and (approaching_from_west or approaching_from_east)
+	for worker: Worker in workers:
+		if clearance.has_point(worker.pos) or (entering_bridge and BRIDGE_DECK.has_point(worker.pos)):
+			return false
+	return true
+
+
+func _update_rail_crossings(previous_freight: float, previous_branch: float) -> void:
+	_rail_sweeps.clear()
+	_rail_warning_areas.clear()
+	_bridge_reserved = false
+	# Reserve the deck early enough for a walker to cross all the way to the other bank.
+	var crossing_time := (BRIDGE_DECK.size.x + 1.0) / walk_speed() + 1.0
+	if train_phase != Train.AWAY:
+		var cars := wagons + int(flags.has("mail_charter"))
+		var front := freight_front()
+		_rail_sweeps.append(RailTraffic.freight_footprint(previous_freight, front, cars))
+		_rail_warning_areas.append(RailTraffic.freight_footprint(front, _freight_front_ahead(RAIL_WARNING), cars))
+		_bridge_reserved = chapter_done and RailTraffic.freight_footprint(front,
+			_freight_front_ahead(crossing_time), cars).grow(RAIL_CLEARANCE).intersects(BRIDGE_DECK)
+	if flags.has("siding"):
+		var east := regional_site(2).x
+		var engine := branch_x()
+		var soon := RailTraffic.branch_engine_x(branch_clock + RAIL_WARNING, east)
+		var crossing := RailTraffic.branch_engine_x(branch_clock + crossing_time, east)
+		for wagon in [false, true]:
+			_rail_sweeps.append(RailTraffic.branch_footprint(previous_branch, engine, east, wagon))
+			_rail_warning_areas.append(RailTraffic.branch_footprint(engine, soon, east, wagon))
+			if chapter_done and RailTraffic.branch_footprint(engine, crossing, east, wagon).grow(RAIL_CLEARANCE).intersects(BRIDGE_DECK):
+				_bridge_reserved = true
+	for index in _rail_sweeps.size():
+		_rail_sweeps[index] = _rail_sweeps[index].grow(RAIL_CLEARANCE)
+	for index in _rail_warning_areas.size():
+		_rail_warning_areas[index] = _rail_warning_areas[index].grow(RAIL_CLEARANCE)
 
 
 func train_capacity() -> int:
@@ -783,6 +881,7 @@ func _depart() -> void:
 	money += total
 	earned_total += total
 	last_payout = {"day": day, "total": total, "lines": lines}
+	freight_eastbound = chapter_done
 	train_phase = Train.LEAVING
 	train_t = 0.0
 	events.append({"type": "train_left", "total": total, "lines": lines})
@@ -1152,6 +1251,7 @@ func _go(worker: Worker, target: Vector2) -> void:
 	worker.path = points
 	worker.path_i = 0
 	worker.at_post = false
+	worker.rail_retry = 0.0
 
 
 func _nearest_walkable(tile: Vector2i) -> Vector2i:
@@ -1173,34 +1273,147 @@ func _refresh_worker_paths() -> void:
 				break
 
 
-func _advance(worker: Worker) -> void:
-	var speed := walk_speed() * (1.5 if worker.hurry else 1.0)
-	var step := speed * DT
-	while step > 0.0 and worker.path_i < worker.path.size():
-		var target := worker.path[worker.path_i]
-		var gap := target - worker.pos
-		var distance := gap.length()
-		if distance <= step:
-			worker.pos = target
-			step -= distance
-			worker.path_i += 1
-		else:
-			worker.dir = gap / distance
-			worker.pos += worker.dir * step
-			step = 0.0
+func _step_allowed_by_rail(point: Vector2, worker: Worker) -> bool:
+	# Someone already on the deck keeps priority until they reach land.
+	if BRIDGE_DECK.has_point(worker.pos):
+		return not _entering_rail_area(worker.pos, point, _rail_sweeps)
+	if _bridge_reserved and BRIDGE_DECK.has_point(point):
+		return false
+	return not (_entering_rail_area(worker.pos, point, _rail_sweeps)
+		or _entering_rail_area(worker.pos, point, _rail_warning_areas))
+
+
+func _entering_rail_area(from: Vector2, to: Vector2, areas: Array[Rect2]) -> bool:
+	for area in areas:
+		if not area.has_point(from) and (area.has_point(to) or area.has_point(from.lerp(to, 0.5))):
+			return true
+	return false
+
+
+func _rail_warning_at(point: Vector2) -> bool:
+	for area in _rail_warning_areas:
+		if area.has_point(point):
+			return true
+	return false
+
+
+func _rail_refuge(worker: Worker) -> Vector2:
+	# Land along the track has room to step aside. A worker on the bridge must continue to a bank.
+	if BRIDGE_DECK.has_point(worker.pos) or not _rail_warning_at(worker.pos):
+		return worker.pos
+	var best := worker.pos
+	var best_distance := INF
 	var tile := Vector2i(worker.pos.floor())
-	if tile.x >= 0 and tile.y >= 0 and tile.x < W and tile.y < H:
-		var index := tile.y * W + tile.x
-		wear[index] = minf(wear[index] + DT * 0.012, 1.0)
+	var center := Vector2(tile) + Vector2(0.5, 0.5)
+	for direction: Vector2i in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+		var along := Vector2(direction.abs())
+		for distance in range(5):
+			var cell: Vector2i = tile + direction * distance
+			if not _astar.is_in_boundsv(cell) or _astar.is_point_solid(cell):
+				break
+			var point := worker.pos + (center - worker.pos) * along + Vector2(direction * distance)
+			if (point - worker.pos).dot(Vector2(direction)) <= 0.0:
+				continue
+			if not _step_allowed_by_rail(point, worker):
+				break
+			if not _rail_warning_at(point) and worker.pos.distance_to(point) < best_distance:
+				best = point
+				best_distance = worker.pos.distance_to(point)
+				break
+	return best
+
+
+func _reroute_around_train(worker: Worker) -> void:
+	worker.rail_retry = 0.6
+	var from := Vector2i(worker.pos.floor())
+	var destination := worker.path[-1]
+	if _bridge_reserved and (worker.pos.x < BRIDGE_DECK.position.x and destination.x >= BRIDGE_DECK.end.x
+			or destination.x < BRIDGE_DECK.position.x and worker.pos.x >= BRIDGE_DECK.end.x):
+		return
+	var blocked: Array[Vector2i] = []
+	var areas := _rail_warning_areas.duplicate()
+	if _bridge_reserved:
+		areas.append(BRIDGE_DECK)
+	for area: Rect2 in areas:
+		for y in range(maxi(floori(area.position.y), 0), mini(ceili(area.end.y), H)):
+			for x in range(maxi(floori(area.position.x), 0), mini(ceili(area.end.x), W)):
+				var cell := Vector2i(x, y)
+				if cell != from and not _astar.is_point_solid(cell) and area.has_point(Vector2(cell) + Vector2(0.5, 0.5)):
+					_astar.set_point_solid(cell, true)
+					blocked.append(cell)
+	var to := Vector2i(destination.floor())
+	var detour := PackedVector2Array()
+	if not _astar.is_point_solid(from) and not _astar.is_point_solid(to):
+		detour = _astar.get_point_path(from, to)
+	for cell in blocked:
+		_astar.set_point_solid(cell, false)
+	if detour.size() > 1:
+		worker.path = detour
+		worker.path[-1] = destination
+		worker.path_i = 1
+
+
+func _walk_step(worker: Worker, target: Vector2, step: float) -> float:
 	if worker.job.get("kind", "") == "haul" and carry_capacity() > 2:
 		worker.anim = "push"
 	else:
 		worker.anim = "carry" if worker.carry_qty > 0 else "walk"
+	var check_rail := Callable()
+	if not _rail_warning_areas.is_empty() or _bridge_reserved:
+		check_rail = _step_allowed_by_rail.bind(worker)
+	var next := _crowd.walk_step(worker, target, step, _astar, check_rail)
+	var movement := next - worker.pos
+	if movement.is_zero_approx():
+		return 0.0
+	worker.dir = movement.normalized()
+	worker.pos = next
+	worker.walking = true
+	_crowd.update(worker)
+	return movement.length()
+
+
+func _advance(worker: Worker, step: float) -> void:
+	if worker.rail_retry <= 0.0 and not BRIDGE_DECK.has_point(worker.pos) and not _rail_warning_areas.is_empty():
+		if not _step_allowed_by_rail(worker.pos.move_toward(worker.path[worker.path_i], step), worker):
+			_reroute_around_train(worker)
+	while step > 0.001 and worker.path_i < worker.path.size():
+		var target := worker.path[worker.path_i]
+		var moved := _walk_step(worker, target, step)
+		var intermediate := worker.path_i < worker.path.size() - 1
+		if worker.pos.is_equal_approx(target) or (intermediate and moved > 0.0 and worker.pos.distance_squared_to(target) < 0.03):
+			worker.path_i += 1
+			step -= moved
+		else:
+			break
+	if worker.walking:
+		var tile := Vector2i(worker.pos.floor())
+		if _astar.is_in_boundsv(tile):
+			var index := tile.y * W + tile.x
+			wear[index] = minf(wear[index] + DT * 0.012, 1.0)
 
 
 func _tick_worker(worker: Worker) -> void:
+	worker.walking = false
+	worker.rail_retry = maxf(0.0, worker.rail_retry - DT)
+	var step := walk_speed() * DT * (1.5 if worker.hurry else 1.0)
+	if BRIDGE_DECK.has_point(worker.pos):
+		# Older saves can have a train and a pedestrian on the deck at the same time.
+		# Back away from the train until it can clear the crossing, keeping the original job.
+		if worker.bridge_retreat_x < 0.0 and worker.path_i < worker.path.size():
+			var next := worker.pos.move_toward(worker.path[worker.path_i], step)
+			if _entering_rail_area(worker.pos, next, _rail_sweeps):
+				worker.bridge_retreat_x = BRIDGE_DECK.end.x + 0.5 if next.x < worker.pos.x else BRIDGE_DECK.position.x - 0.5
+		if worker.bridge_retreat_x >= 0.0:
+			_walk_step(worker, Vector2(worker.bridge_retreat_x, RailTraffic.TRACK_Y), step)
+			return
+	else:
+		worker.bridge_retreat_x = -1.0
+	var refuge := _rail_refuge(worker)
+	if not refuge.is_equal_approx(worker.pos):
+		_walk_step(worker, refuge, step)
+		return
 	if worker.path_i < worker.path.size():
-		_advance(worker)
+		_advance(worker, step)
 		if worker.path_i < worker.path.size():
 			# Workers heading for a rest keep an eye out for new work.
 			if worker.job.is_empty() and worker.home == 0:
@@ -2328,8 +2541,8 @@ static func _unpack(object: Object, packed: Dictionary) -> void:
 
 func save_state() -> Dictionary:
 	var state := {"version": SAVE_VERSION}
-	for key in ["seed_value", "time", "day", "day_time", "money", "housing", "wagons", "train_phase", "train_t",
-			"export_reserve", "priority_order", "route_mode", "branch_cargo", "branch_last_delivery", "siding_stock", "branch_leg",
+	for key in ["seed_value", "time", "day", "day_time", "money", "housing", "wagons", "train_phase", "train_t", "freight_eastbound",
+			"export_reserve", "priority_order", "route_mode", "branch_cargo", "branch_last_delivery", "siding_stock", "branch_leg", "branch_delay",
 			"locomotive_name", "locomotive_commissioned", "pending_trial", "trial_service", "regional_sites", "powered_batches",
 			"train_day", "bridge_stage", "chapter_done", "goal_index", "flags", "lots_built", "stock",
 			"targets", "next_id", "warehouse_id", "produced_total", "delivered_total", "made_ring", "used_ring",
@@ -2349,6 +2562,7 @@ func load_state(state: Dictionary) -> bool:
 	if state.get("version", 0) != SAVE_VERSION or not state.has("facilities"):
 		return false
 	_requests_valid = false
+	branch_delay = 0.0
 	seed_value = int(state.get("seed_value", 7))
 	_load_world()
 	for key in state:
@@ -2356,6 +2570,8 @@ func load_state(state: Dictionary) -> bool:
 			continue
 		if key in self:
 			set(key, state[key])
+	if not state.has("freight_eastbound"):
+		freight_eastbound = chapter_done
 	_rng.state = int(state.get("rng", 1))
 	for item in data.items:
 		if not stock.has(item):
