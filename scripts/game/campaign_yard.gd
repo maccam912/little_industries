@@ -5,6 +5,7 @@ const Sim = preload("res://scripts/sim/sim.gd")
 const Iso = preload("res://scripts/game/iso.gd")
 const Bank = preload("res://scripts/game/sprite_bank.gd")
 const Track = preload("res://scripts/game/branch_track.gd")
+const RailTraffic = preload("res://scripts/sim/rail_traffic.gd")
 const WorldGen = preload("res://scripts/sim/world_gen.gd")
 
 var sim: Sim
@@ -125,13 +126,12 @@ func refresh(view: int) -> void:
 		Bank.apply(branch_wagon.get_node("Body"), "branch_hopper", facing)
 
 
-func tick_branch(view: int, delta: float, puffs: Node2D) -> void:
+func tick_branch(view: int, delta: float, puffs: Node2D, engine_x: float) -> void:
 	if not branch_engine:
 		return
-	var front := sim.branch_x()
 	var east := sim.regional_site(2).x
-	var engine_tile := Track.position_at(front, east)
-	var wagon_tile := Track.position_at(front - 1.91, east)
+	var engine_tile := RailTraffic.branch_point(engine_x, east)
+	var wagon_tile := RailTraffic.branch_point(engine_x - RailTraffic.BRANCH_WAGON_OFFSET, east)
 	branch_engine.position = Iso.project(engine_tile, view)
 	branch_wagon.position = Iso.project(wagon_tile, view)
 	var load_items := []

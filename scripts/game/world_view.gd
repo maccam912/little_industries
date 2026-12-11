@@ -12,7 +12,7 @@ const Sim = preload("res://scripts/sim/sim.gd")
 const WorldGen = preload("res://scripts/sim/world_gen.gd")
 const Puffs = preload("res://scripts/game/puffs.gd")
 const CampaignYard = preload("res://scripts/game/campaign_yard.gd")
-const BranchTrack = preload("res://scripts/game/branch_track.gd")
+const RailTraffic = preload("res://scripts/sim/rail_traffic.gd")
 const Bubble = preload("res://scripts/game/bubble.gd")
 const GROUND_SHADER = preload("res://shaders/ground.gdshader")
 
@@ -21,9 +21,6 @@ const MAX_ZOOM := 2.4
 const POSE_RATE := {"idle": 0.0, "walk": 7.5, "carry": 6.5, "push": 6.5, "work": 3.6}
 const PLATFORM_LIFT := 0.26
 const BRIDGE_CENTRE := Vector2(48.5, 36.5)
-const LOCO_LENGTH := 2.55
-const WAGON_PITCH := 2.05
-const TRAIN_OUTSIDE := -14.0
 const PROBLEMS := [Sim.Status.WAIT_INPUT, Sim.Status.OUTPUT_FULL, Sim.Status.NO_STAFF, Sim.Status.NO_RESOURCE]
 
 var sim: Sim
@@ -61,6 +58,8 @@ var _facility_nodes := {}
 var _worker_nodes := {}
 var _worker_phase := {}
 var _previous := {}
+var _previous_freight := RailTraffic.FREIGHT_HIDDEN_X
+var _previous_branch := RailTraffic.BRANCH_DEPOT_X
 var _bubbles := {}
 var _piles := {}
 var _lot_nodes := {}
@@ -89,6 +88,9 @@ var _pinch_distance := 0.0
 
 func setup(target: Sim) -> void:
 	sim = target
+	_previous.clear()
+	_previous_freight = sim.freight_front()
+	_previous_branch = sim.branch_x()
 	_rng.seed = sim.seed_value
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	for child in get_children():
@@ -193,12 +195,12 @@ func stop_follow_train() -> void:
 func _update_train_camera() -> void:
 	var target: Vector2
 	if following_branch:
-		target = BranchTrack.position_at(sim.branch_x(), sim.regional_site(2).x)
+		target = RailTraffic.branch_point(_branch_x(), sim.regional_site(2).x)
 	else:
 		var engine_x := _train_front()
 		if sim.train_phase == Sim.Train.AWAY:
 			engine_x = WorldGen.PLATFORM_RECT.get_center().x
-		target = Vector2(clampf(engine_x, 3.0, float(Sim.W - 3)), WorldGen.TRACK_Y + 0.5)
+		target = Vector2(clampf(engine_x, 3.0, float(Sim.W - 3)), RailTraffic.TRACK_Y)
 	if target.distance_squared_to(focus) > 0.0001:
 		focus = target
 		_update_camera()
@@ -662,8 +664,10 @@ func _reproject() -> void:
 
 # --- Per-frame sync --------------------------------------------------------------------------
 
-## Remember where everyone stood before a tick so movement can be blended.
+## Blend workers and rail traffic between the same pair of simulation ticks.
 func before_tick() -> void:
+	_previous_freight = sim.freight_front()
+	_previous_branch = sim.branch_x()
 	for worker: Sim.Worker in sim.workers:
 		_previous[worker.id] = worker.pos
 
@@ -683,7 +687,7 @@ func _process(delta: float) -> void:
 		_cached_wagon_loads = _wagon_loads()
 	_sync_workers(delta)
 	_sync_train()
-	_campaign.tick_branch(view, delta, _puffs)
+	_campaign.tick_branch(view, delta, _puffs, _branch_x())
 	if following_train:
 		_update_train_camera()
 	_refresh_clock -= delta
@@ -924,7 +928,11 @@ func _sync_workers(delta: float) -> void:
 		if worker.job.get("kind", "") == "build":
 			role = "maker" if role == "hauler" else role
 		var pose := worker.anim
-		var phase: float = _worker_phase[worker.id] + delta * speed * POSE_RATE.get(pose, 0.0)
+		if not worker.walking and pose in ["walk", "carry"]:
+			pose = "idle"
+		var phase: float = _worker_phase[worker.id]
+		if pose != "push" or worker.walking:
+			phase += delta * speed * POSE_RATE.get(pose, 0.0)
 		_worker_phase[worker.id] = phase
 		var frames: int = 1 if pose == "idle" else (3 if pose == "work" else 4)
 		var heading := Iso.heading(worker.dir, view)
@@ -998,23 +1006,16 @@ func _build_train() -> void:
 	_train_parts.clear()
 
 
-## Where the front of the train is, in tiles along the track.
+## Draw at the same interpolated simulation time as the workers.
 func _train_front() -> float:
-	var stop := WorldGen.PLATFORM_RECT.end.x - 0.9 + 1.0 + LOCO_LENGTH * 0.5
-	var t := sim.train_t + alpha * Sim.DT * (1.0 if sim.train_phase != Sim.Train.AWAY else 0.0)
-	match sim.train_phase:
-		Sim.Train.ARRIVING:
-			var k := clampf(t / Sim.TRAIN_APPROACH, 0.0, 1.0)
-			k = 1.0 - pow(1.0 - k, 2.4)
-			return lerpf(TRAIN_OUTSIDE, stop, k)
-		Sim.Train.LOADING:
-			return stop
-		Sim.Train.LEAVING:
-			var k := clampf(t / Sim.TRAIN_LEAVE, 0.0, 1.0)
-			if sim.chapter_done:
-				return lerpf(stop, 80.0, k * k)
-			return lerpf(stop, TRAIN_OUTSIDE, k * k)
-	return -100.0
+	var front := sim.freight_front()
+	if _previous_freight == RailTraffic.FREIGHT_HIDDEN_X or front == RailTraffic.FREIGHT_HIDDEN_X:
+		return front
+	return lerpf(_previous_freight, front, alpha)
+
+
+func _branch_x() -> float:
+	return lerpf(_previous_branch, sim.branch_x(), alpha)
 
 
 func _sync_train() -> void:
@@ -1032,7 +1033,7 @@ func _sync_train() -> void:
 	while _train_parts.size() > wanted:
 		_train_parts.pop_back().queue_free()
 	var front := _train_front()
-	var visible_train := front > TRAIN_OUTSIDE - 1.0 and front < 90.0
+	var visible_train := front > RailTraffic.FREIGHT_OUTSIDE_X - 1.0 and front < 90.0
 	_train.visible = visible_train
 	if not visible_train:
 		return
@@ -1040,10 +1041,8 @@ func _sync_train() -> void:
 	var loaded := _cached_wagon_loads
 	for index in _train_parts.size():
 		var part: Node2D = _train_parts[index]
-		var x := front - LOCO_LENGTH * 0.5
-		if index > 0:
-			x = front - LOCO_LENGTH - 0.15 - (index - 0.5) * WAGON_PITCH
-		part.position = Iso.project(Vector2(x, WorldGen.TRACK_Y + 0.5), view)
+		var x := RailTraffic.freight_part_x(front, index)
+		part.position = Iso.project(Vector2(x, RailTraffic.TRACK_Y), view)
 		var model := "wagon"
 		if index == 0:
 			model = "valley_engine_4" if sim.locomotive_commissioned or sim.trial_service else "loco"
@@ -1068,7 +1067,7 @@ func _sync_train() -> void:
 				Bank.apply(sprite, "carry_" + load[n], facing)
 				var along := (n - (load.size() - 1) * 0.5) * 0.42
 				var lift := 0.70 if model == "mineral_hopper" else 0.44
-				sprite.position = Iso.project(Vector2(x + along, WorldGen.TRACK_Y + 0.5), view, lift) - part.position
+				sprite.position = Iso.project(Vector2(x + along, RailTraffic.TRACK_Y), view, lift) - part.position
 	if sim.train_phase != Sim.Train.LOADING or _rng.randf() < 0.3:
 		_smoke_from_loco(front)
 
@@ -1103,7 +1102,7 @@ func _smoke_from_loco(front: float) -> void:
 	if _smoke_clock > 0.0:
 		return
 	_smoke_clock = 0.12 if sim.train_phase != Sim.Train.LOADING else 0.5
-	var stack := Vector2(front - LOCO_LENGTH * 0.5 + 0.75, WorldGen.TRACK_Y + 0.5)
+	var stack := Vector2(RailTraffic.freight_part_x(front, 0) + 0.75, RailTraffic.TRACK_Y)
 	_puffs.add(Iso.project(stack, view, 1.25), Color(0.93, 0.92, 0.88, 0.85), 5.0, Vector2(_rng.randf_range(-6, 6), -22), 2.2)
 
 

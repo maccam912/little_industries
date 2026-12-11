@@ -2,20 +2,10 @@ extends Node2D
 ## Both passing loops join the existing main line. Projection is shared with the
 ## shuttle so wheels remain on the rail at each camera heading.
 const Iso = preload("res://scripts/game/iso.gd")
-const WorldGen = preload("res://scripts/sim/world_gen.gd")
+const RailTraffic = preload("res://scripts/sim/rail_traffic.gd")
 
 var view := 0
 var east := 56.0
-
-
-static func offset_at(x: float, siding_x: float) -> float:
-	var depot_loop := smoothstep(23.0, 25.0, x) * (1.0 - smoothstep(31.0, 34.0, x))
-	var mine_loop := smoothstep(siding_x - 5.0, siding_x - 2.0, x) * (1.0 - smoothstep(siding_x + 1.0, siding_x + 3.0, x))
-	return 0.94 * maxf(depot_loop, mine_loop)
-
-
-static func position_at(x: float, siding_x: float) -> Vector2:
-	return Vector2(x, WorldGen.TRACK_Y + 0.5 + offset_at(x, siding_x))
 
 
 func reproject(heading: int, siding_x: float) -> void:
@@ -31,8 +21,8 @@ func _draw() -> void:
 		var count := ceili((ends.y - ends.x) * 5.0)
 		for i in range(count + 1):
 			var x := lerpf(ends.x, ends.y, float(i) / count)
-			var at := position_at(x, east)
-			var along := (position_at(x + 0.04, east) - at).normalized()
+			var at := RailTraffic.branch_point(x, east)
+			var along := (RailTraffic.branch_point(x + 0.04, east) - at).normalized()
 			var cross := Vector2(-along.y, along.x)
 			if i % 2 == 0:
 				draw_line(Iso.project(at - cross * 0.40, view, 0.055), Iso.project(at + cross * 0.40, view, 0.055), Color("#684e39"), 3.2, true)
