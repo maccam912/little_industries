@@ -11,6 +11,8 @@ const Bank = preload("res://scripts/game/sprite_bank.gd")
 const Sim = preload("res://scripts/sim/sim.gd")
 const WorldGen = preload("res://scripts/sim/world_gen.gd")
 const Puffs = preload("res://scripts/game/puffs.gd")
+const CampaignYard = preload("res://scripts/game/campaign_yard.gd")
+const BranchTrack = preload("res://scripts/game/branch_track.gd")
 const Bubble = preload("res://scripts/game/bubble.gd")
 const GROUND_SHADER = preload("res://shaders/ground.gdshader")
 
@@ -66,6 +68,14 @@ var _bridge_nodes := []
 var _bridge_stage := -1
 var _train: Node2D
 var _train_parts := []
+var _campaign: CampaignYard
+var following_train := false
+var following_branch := false
+var _far_track_built := false
+var _last_project_piles := {}
+var _ground_chapter := 0
+var _cached_wagon_loads := []
+var _yard_clock := 0.0
 var _refresh_clock := 0.0
 var _smoke_clock := 0.0
 var _rng := RandomNumberGenerator.new()
@@ -94,6 +104,11 @@ func setup(target: Sim) -> void:
 	_lot_nodes.clear()
 	_bridge_nodes.clear()
 	_bridge_stage = -1
+	_far_track_built = false
+	_ground_chapter = 0
+	_last_project_piles.clear()
+	following_train = false
+	_yard_clock = 0.0
 
 	_skirt = Node2D.new()
 	add_child(_skirt)
@@ -114,6 +129,7 @@ func setup(target: Sim) -> void:
 	_puffs = Puffs.new()
 	_overlay.add_child(_puffs)
 
+	_campaign = CampaignYard.new(sim, _objects, _flat)
 	_build_static_props()
 	_build_trees()
 	_build_train()
@@ -139,6 +155,7 @@ func set_view(new_view: int) -> void:
 
 
 func set_zoom(value: float, anchor: Vector2) -> void:
+	stop_follow_train()
 	var before := screen_to_tile(anchor)
 	zoom = clampf(value, MIN_ZOOM, MAX_ZOOM)
 	_update_camera()
@@ -148,6 +165,7 @@ func set_zoom(value: float, anchor: Vector2) -> void:
 
 
 func pan(screen_delta: Vector2) -> void:
+	stop_follow_train()
 	var a := Iso.unproject(Vector2.ZERO, view)
 	var b := Iso.unproject(screen_delta / zoom, view)
 	focus -= b - a
@@ -155,10 +173,35 @@ func pan(screen_delta: Vector2) -> void:
 
 
 func look_at_tile(tile: Vector2, new_zoom: float = -1.0) -> void:
+	stop_follow_train()
 	focus = tile
 	if new_zoom > 0.0:
 		zoom = clampf(new_zoom, MIN_ZOOM, MAX_ZOOM)
 	_update_camera()
+
+
+func follow_train(branch: bool = false) -> void:
+	following_train = true
+	following_branch = branch and sim.flags.has("siding")
+	_update_train_camera()
+
+
+func stop_follow_train() -> void:
+	following_train = false
+
+
+func _update_train_camera() -> void:
+	var target: Vector2
+	if following_branch:
+		target = BranchTrack.position_at(sim.branch_x(), sim.regional_site(2).x)
+	else:
+		var engine_x := _train_front()
+		if sim.train_phase == Sim.Train.AWAY:
+			engine_x = WorldGen.PLATFORM_RECT.get_center().x
+		target = Vector2(clampf(engine_x, 3.0, float(Sim.W - 3)), WorldGen.TRACK_Y + 0.5)
+	if target.distance_squared_to(focus) > 0.0001:
+		focus = target
+		_update_camera()
 
 
 func screen_to_tile(point: Vector2) -> Vector2:
@@ -270,6 +313,10 @@ func _tap(point: Vector2) -> void:
 		if _sprite_hit(sprite, local):
 			tapped.emit(tile, 0, lot, "")
 			return
+	var campaign_target := _campaign.hit(local, _sprite_hit)
+	if campaign_target != "":
+		tapped.emit(tile, 0, -1, campaign_target)
+		return
 	for node: Node2D in _bridge_nodes:
 		if _sprite_hit(node.get_node("Body"), local):
 			tapped.emit(tile, 0, -1, "bridge")
@@ -379,6 +426,12 @@ func _water_texture() -> ImageTexture:
 
 
 func _update_dynamic_map() -> void:
+	var chapter := sim.chapter_number()
+	if chapter != _ground_chapter:
+		_ground_chapter = chapter
+		_ground_material.set_shader_parameter("regional_chapter", float(chapter))
+		_ground_material.set_shader_parameter("siding_location", sim.regional_site(2))
+		_ground_material.set_shader_parameter("market_location", sim.regional_site(3))
 	var bytes := PackedByteArray()
 	bytes.resize(Sim.W * Sim.H * 4)
 	for i in Sim.W * Sim.H:
@@ -601,6 +654,7 @@ func _reproject() -> void:
 	for lot in _lot_nodes:
 		_lot_nodes[lot].set_meta("key", "")
 	_bridge_stage = -1
+	_yard_clock = 0.0
 	for key in _piles:
 		_piles[key].set_meta("key", "")
 	_update_selection()
@@ -617,12 +671,21 @@ func before_tick() -> void:
 func _process(delta: float) -> void:
 	if sim == null:
 		return
-	_sync_facilities()
+	_yard_clock -= delta
+	if _yard_clock <= 0.0:
+		_yard_clock = 0.14
+		_sync_facilities()
+		_sync_platform()
+		_sync_lots()
+		_sync_projects()
+		_sync_bridge()
+		_campaign.refresh(view)
+		_cached_wagon_loads = _wagon_loads()
 	_sync_workers(delta)
 	_sync_train()
-	_sync_platform()
-	_sync_lots()
-	_sync_bridge()
+	_campaign.tick_branch(view, delta, _puffs)
+	if following_train:
+		_update_train_camera()
 	_refresh_clock -= delta
 	if _refresh_clock <= 0.0:
 		_refresh_clock = 0.5
@@ -667,6 +730,10 @@ func _sync_facilities() -> void:
 			layers.name = "Layers"
 			layers.y_sort_enabled = true
 			node.add_child(layers)
+			var retrofit := Sprite2D.new()
+			retrofit.name = "Motor"
+			retrofit.visible = false
+			node.add_child(retrofit)
 			var extra := Sprite2D.new()
 			extra.name = "Extra"
 			node.add_child(extra)
@@ -679,12 +746,17 @@ func _sync_facilities() -> void:
 		var facing := Iso.facing(facility.rot, view)
 		var sprite_name := "%s_t%d" % [facility.type, facility.tier] if facility.built else "site_%d" % size
 		var upgrading := facility.built and facility.site != 0
-		var key := "%s/%d/%s" % [sprite_name, facing, upgrading]
+		var key := "%s/%d/%s/%s" % [sprite_name, facing, upgrading, facility.motorized]
 		if node.get_meta("key") != key:
 			node.set_meta("key", key)
 			node.position = Iso.project(sim.facility_center(facility), view)
 			Bank.apply(node.get_node("Body"), sprite_name, facing)
 			_set_facility_layers(node, sprite_name, facing)
+			var motor: Sprite2D = node.get_node("Motor")
+			motor.visible = facility.motorized
+			if motor.visible:
+				Bank.apply(motor, "motor_retrofit", facing)
+				motor.position = Iso.project(sim.facility_point(facility, [1.10, 0.52]), view) - node.position
 			var extra: Sprite2D = node.get_node("Extra")
 			extra.visible = upgrading
 			if upgrading:
@@ -946,7 +1018,7 @@ func _train_front() -> float:
 
 
 func _sync_train() -> void:
-	var wanted := 1 + sim.wagons
+	var wanted := 1 + sim.wagons + int(sim.flags.has("mail_charter"))
 	while _train_parts.size() < wanted:
 		var part := Node2D.new()
 		var body := Sprite2D.new()
@@ -965,14 +1037,24 @@ func _sync_train() -> void:
 	if not visible_train:
 		return
 	var facing := Iso.facing(0, view)
-	var loaded := _wagon_loads()
+	var loaded := _cached_wagon_loads
 	for index in _train_parts.size():
 		var part: Node2D = _train_parts[index]
 		var x := front - LOCO_LENGTH * 0.5
 		if index > 0:
 			x = front - LOCO_LENGTH - 0.15 - (index - 0.5) * WAGON_PITCH
 		part.position = Iso.project(Vector2(x, WorldGen.TRACK_Y + 0.5), view)
-		Bank.apply(part.get_node("Body"), "loco" if index == 0 else "wagon", facing)
+		var model := "wagon"
+		if index == 0:
+			model = "valley_engine_4" if sim.locomotive_commissioned or sim.trial_service else "loco"
+		elif index == sim.wagons + 1:
+			model = "mail_van"
+		elif index == sim.wagons and sim.flags.has("mineral_charter"):
+			model = "mineral_hopper"
+		if part.get_meta("model", "") != model or part.get_meta("facing", -1) != facing:
+			Bank.apply(part.get_node("Body"), model, facing)
+			part.set_meta("model", model)
+			part.set_meta("facing", facing)
 		var cargo: Node2D = part.get_node("Cargo")
 		if index == 0:
 			continue
@@ -985,7 +1067,8 @@ func _sync_train() -> void:
 			if sprite.visible:
 				Bank.apply(sprite, "carry_" + load[n], facing)
 				var along := (n - (load.size() - 1) * 0.5) * 0.42
-				sprite.position = Iso.project(Vector2(x + along, WorldGen.TRACK_Y + 0.5), view, 0.44) - part.position
+				var lift := 0.70 if model == "mineral_hopper" else 0.44
+				sprite.position = Iso.project(Vector2(x + along, WorldGen.TRACK_Y + 0.5), view, lift) - part.position
 	if sim.train_phase != Sim.Train.LOADING or _rng.randf() < 0.3:
 		_smoke_from_loco(front)
 
@@ -995,17 +1078,23 @@ func _wagon_loads() -> Array:
 	var loads := []
 	for i in sim.wagons:
 		loads.append([])
+	var manifest: Array = []
+	if sim.train_phase == Sim.Train.LEAVING:
+		# Payment settles the order while the same freight is still visible on the train.
+		manifest = sim.last_payout.get("lines", [])
+	elif sim.train_phase == Sim.Train.LOADING:
+		for contract: Dictionary in sim.data.contracts:
+			var order: Sim.Order = sim.orders[contract["id"]]
+			if order.loaded > 0 and contract.has("item"):
+				manifest.append({"item": contract["item"], "qty": order.loaded})
 	var slot := 0
-	for contract: Dictionary in sim.data.contracts:
-		var order: Sim.Order = sim.orders[contract["id"]]
-		if order.loaded <= 0 or not contract.has("item"):
-			continue
-		var stacks := clampi(ceili(order.loaded / 8.0), 1, 3)
+	for line: Dictionary in manifest:
+		var stacks := ceili(int(line["qty"]) / 8.0)
 		for n in stacks:
-			var wagon := slot % sim.wagons
-			if loads[wagon].size() < 3:
-				loads[wagon].append(contract["item"])
-		slot += 1
+			if slot >= sim.wagons * 3:
+				break
+			loads[slot % sim.wagons].append(line["item"])
+			slot += 1
 	return loads
 
 
@@ -1084,17 +1173,25 @@ func _sync_lots() -> void:
 				_drop_pile("lot%d:%d" % [index, n])
 
 
+func _sync_projects() -> void:
+	var current := {}
+	for site: Sim.Site in sim.sites.values():
+		if site.kind != "project":
+			continue
+		var key := "project%d" % site.id
+		current[key] = site.needs.size()
+		var contract: Dictionary = sim.data.contract_index[site.contract]
+		var tile := Vector2(42.6, 34.6) if int(contract.get("chapter", 1)) == 1 else site.pos + Vector2(1.28, -0.24)
+		_site_piles(key, site, tile, Iso.facing(0, view))
+	for key in _last_project_piles:
+		if not current.has(key):
+			for i in _last_project_piles[key]:
+				_drop_pile("%s:%d" % [key, i])
+	_last_project_piles = current
+
+
 func _sync_bridge() -> void:
 	var stage := sim.bridge_stage
-	var project: Sim.Site = null
-	for site: Sim.Site in sim.sites.values():
-		if site.kind == "project":
-			project = site
-	if project:
-		_site_piles("bridge", project, Vector2(42.6, 34.6), Iso.facing(0, view))
-	else:
-		for n in 4:
-			_drop_pile("bridge:%d" % n)
 	if stage == _bridge_stage:
 		return
 	_bridge_stage = stage
@@ -1116,9 +1213,14 @@ func _sync_bridge() -> void:
 		node.position = Iso.project(anchor_tile, view)
 		_objects.add_child(node)
 		_bridge_nodes.append(node)
-	if sim.chapter_done:
+	if sim.chapter_done and not _far_track_built:
+		_far_track_built = true
+		_ground_material.set_shader_parameter("terrain_map", _terrain_texture())
 		for x in range(WorldGen.BRIDGE_X1 + 1, Sim.W):
-			_add_prop("track", Vector2(x + 0.5, WorldGen.TRACK_Y + 0.5), 0, _flat).position = Iso.project(Vector2(x + 0.5, WorldGen.TRACK_Y + 0.5), view)
+			var tile := Vector2(x + 0.5, WorldGen.TRACK_Y + 0.5)
+			var track := _add_prop("track", tile, 0, _flat)
+			track.position = Iso.project(tile, view)
+			Bank.apply(track.get_node("Body"), "track", facing)
 		for prop in _props:
 			if prop["name"] == "buffer_stop":
 				prop["node"].visible = false
@@ -1197,10 +1299,15 @@ func _work_effect(event: Dictionary) -> void:
 		"sawmill", "workshop", "framing":
 			_puffs.add(Iso.project(pos + Vector2(0, -0.4), view, 0.35), Color(0.86, 0.74, 0.52, 0.9), 2.2,
 				Vector2(_rng.randf_range(-16, 16), -16), 0.6, 60.0)
-		"quarry", "stoneyard":
+		"kiln", "furnace", "forge", "rolling_mill", "glassworks", "boiler_shop":
+			for i in 3:
+				_puffs.add(Iso.project(pos, view, 0.41), Color("#eca463"), 1.6, Vector2(_rng.randf_range(-20, 20), -19), 0.38, 72.0)
+		"flour_mill", "bakery", "weaving_shed":
+			_puffs.add(Iso.project(pos, view, 0.42), Color(.91, .84, .66, .64), 3.4, Vector2(3, -8), .8)
+		"quarry", "stoneyard", "mine":
 			_puffs.add(Iso.project(pos + Vector2(0, -0.4), view, 0.3), Color(0.78, 0.78, 0.74, 0.8), 4.0,
 				Vector2(_rng.randf_range(-10, 10), -9), 0.9)
-	if int(event.get("tier", 1)) >= 2 and _rng.randf() < 0.7:
+	if kind in ["sawmill", "workshop", "quarry", "stoneyard", "framing"] and int(event.get("tier", 1)) >= 2 and _rng.randf() < 0.7:
 		var facility: Sim.Facility = sim.facilities.get(event["facility"])
 		if facility:
 			var chimney := sim.facility_center(facility) + Iso.turn(Vector2(0.6, -0.6), facility.rot)
@@ -1222,10 +1329,23 @@ func _ambient(delta: float) -> void:
 		_puffs.add(Iso.project(WorldGen.CAMPFIRE, view, 0.3), Color(0.86, 0.86, 0.84, 0.6), 3.0,
 			Vector2(_rng.randf_range(-4, 4), -14), 2.0)
 	for facility: Sim.Facility in sim.facilities.values():
-		if facility.built and facility.tier >= 2 and facility.status == Sim.Status.WORKING and _rng.randf() < delta * 1.6 * speed:
-			var chimney := sim.facility_center(facility) + Iso.turn(Vector2(0.6, -0.6), facility.rot)
-			_puffs.add(Iso.project(chimney, view, 2.0 if facility.tier == 2 else 2.4), Color(0.92, 0.92, 0.9, 0.55), 5.0,
-				Vector2(_rng.randf_range(-5, 5), -16), 2.8)
+		if not facility.built or facility.status != Sim.Status.WORKING or _rng.randf() >= delta * 1.6 * speed:
+			continue
+		var outlet: Vector3
+		match facility.type:
+			"furnace": outlet = Vector3(.66, -.49, 2.05)
+			"kiln": outlet = Vector3(-.59, -.40, 1.36)
+			"glassworks": outlet = Vector3(.72, -.43, 1.70)
+			"forge": outlet = Vector3(.51, -.76, 2.07)
+			"bakery": outlet = Vector3(.59, -.50, 1.70)
+			"sawmill", "workshop", "quarry", "stoneyard", "framing", "forestry":
+				if facility.tier < 2:
+					continue
+				outlet = Vector3(.6, -.6, 2.0 if facility.tier == 2 else 2.4)
+			_: continue
+		var chimney := sim.facility_center(facility) + Iso.turn(Vector2(outlet.x, outlet.y), facility.rot)
+		_puffs.add(Iso.project(chimney, view, outlet.z), Color(.89, .88, .84, .58), 4.5,
+			Vector2(_rng.randf_range(-5, 5), -16), 2.4)
 
 
 ## A floating note in the world, such as a payment.

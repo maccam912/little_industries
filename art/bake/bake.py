@@ -22,6 +22,9 @@ import models_nature as mn
 import models_people as mp
 
 args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+campaign = "--campaign" in args
+if campaign:
+    args.remove("--campaign")
 out_dir = args[0]
 only = args[1].split(",") if len(args) > 1 else []
 os.makedirs(out_dir, exist_ok=True)
@@ -92,6 +95,11 @@ for item in mi.ITEMS:
     add(f"carry_{item}", lambda r, it=item: mi.pile(r, it, 1), QUARTER, (112, 112, 72), catcher=False, scale=0.72)
     add(f"carry_diagonal_{item}", lambda r, it=item: mi.pile(r, it, 1), EIGHT[1::2], (112, 112, 72), catcher=False, scale=0.72)
     add(f"icon_{item}", lambda r, it=item: mi.pile(r, it, 2), [0], (160, 160, 104), catcher=False, zoom=1.55)
+
+if campaign:
+    import models_campaign as campaign_models
+    ASSETS.clear()
+    campaign_models.add_assets(add, QUARTER, EIGHT)
 
 scene = lib.reset_scene()
 catcher = bpy.data.objects["catcher"]

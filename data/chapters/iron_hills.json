@@ -1,0 +1,1059 @@
+{
+	"number": 2,
+	"title": "The Iron Hills",
+	"blurb": "Cross the bridge. Mine ore on the far bank, forge your own rails and bring the hills onto the railway.",
+	"finale": "The mine train is running",
+	"complete_text": "The first loaded ore wagon rolls home across your bridge. The line can now serve the Orchard Co-op and the grain towns beyond.",
+	"items": {
+		"ore": {
+			"name": "Iron ore",
+			"one": "ore",
+			"value": 9,
+			"target": 8,
+			"blurb": "Rust-red ore from the Iron Hills. Smelt it with charcoal."
+		},
+		"coal": {
+			"name": "Coal",
+			"one": "coal",
+			"value": 8,
+			"target": 4,
+			"blurb": "A hard fuel for the steel furnaces and boiler shop."
+		},
+		"clay": {
+			"name": "Clay",
+			"one": "clay",
+			"value": 5,
+			"target": 4,
+			"blurb": "Damp clay beds at the quarry feed the brick kilns."
+		},
+		"charcoal": {
+			"name": "Charcoal",
+			"one": "sack",
+			"value": 13,
+			"target": 6,
+			"blurb": "Timber burned in a sealed kiln makes fuel for the first iron."
+		},
+		"bricks": {
+			"name": "Bricks",
+			"one": "brick",
+			"value": 14,
+			"target": 6,
+			"blurb": "Fired clay for furnace linings, ovens and the power station."
+		},
+		"iron": {
+			"name": "Pig iron",
+			"one": "ingot",
+			"value": 25,
+			"target": 6,
+			"blurb": "The foundry pours hot metal into small ingots."
+		},
+		"billets": {
+			"name": "Iron billets",
+			"one": "billet",
+			"value": 34,
+			"target": 4,
+			"blurb": "Squared lengths ready for the rolling stand."
+		},
+		"fasteners": {
+			"name": "Track spikes",
+			"one": "spike",
+			"value": 11,
+			"target": 6,
+			"blurb": "Forged spikes hold the rails to timber sleepers."
+		},
+		"tools": {
+			"name": "Tool kits",
+			"one": "kit",
+			"value": 48,
+			"target": 2,
+			"blurb": "A forge head and a wooden handle in a joiner’s kit."
+		},
+		"rails": {
+			"name": "Rails",
+			"one": "rail",
+			"value": 52,
+			"target": 2,
+			"blurb": "Pairs of rolled rail for the mine branch and locomotive works."
+		},
+		"fishplates": {
+			"name": "Rail joints",
+			"one": "joint",
+			"value": 29,
+			"target": 2,
+			"blurb": "Bolted splice plates join one rail to the next."
+		},
+		"wheels": {
+			"name": "Cast wheels",
+			"one": "wheel",
+			"value": 70,
+			"target": 2,
+			"blurb": "Flanged iron wheels for wagons and passenger engines."
+		},
+		"axles": {
+			"name": "Axles",
+			"one": "axle",
+			"value": 49,
+			"target": 2,
+			"blurb": "Turned shafts carry paired wheels."
+		},
+		"plates": {
+			"name": "Iron plate",
+			"one": "plate",
+			"value": 45,
+			"target": 3,
+			"blurb": "Flat rolled iron for wagons, engines and presses."
+		}
+	},
+	"recipes": {
+		"ore": {
+			"name": "Win iron ore",
+			"inputs": {},
+			"outputs": {
+				"ore": 3
+			},
+			"time": 18,
+			"requires": [
+				"chapter1"
+			]
+		},
+		"coal": {
+			"name": "Cut coal",
+			"inputs": {},
+			"outputs": {
+				"coal": 3
+			},
+			"time": 22,
+			"requires": [
+				"chapter1"
+			]
+		},
+		"clay": {
+			"name": "Dig clay",
+			"inputs": {},
+			"outputs": {
+				"clay": 3
+			},
+			"time": 13,
+			"requires": [
+				"chapter1"
+			]
+		},
+		"charcoal": {
+			"name": "Char timber",
+			"inputs": {
+				"logs": 2
+			},
+			"outputs": {
+				"charcoal": 4
+			},
+			"time": 25,
+			"requires": [
+				"chapter1"
+			]
+		},
+		"bricks": {
+			"name": "Fire bricks",
+			"inputs": {
+				"clay": 3,
+				"firewood": 1
+			},
+			"outputs": {
+				"bricks": 5
+			},
+			"time": 24,
+			"requires": [
+				"chapter1"
+			]
+		},
+		"iron": {
+			"name": "Smelt pig iron",
+			"inputs": {
+				"ore": 4,
+				"charcoal": 2
+			},
+			"outputs": {
+				"iron": 3
+			},
+			"time": 31,
+			"requires": [
+				"chapter1"
+			]
+		},
+		"billets": {
+			"name": "Hammer billets",
+			"inputs": {
+				"iron": 3
+			},
+			"outputs": {
+				"billets": 3
+			},
+			"time": 25,
+			"requires": [
+				"chapter1"
+			]
+		},
+		"fasteners": {
+			"name": "Forge track spikes",
+			"inputs": {
+				"iron": 1
+			},
+			"outputs": {
+				"fasteners": 6
+			},
+			"time": 17,
+			"requires": [
+				"chapter1"
+			]
+		},
+		"tools": {
+			"name": "Make tool kits",
+			"inputs": {
+				"iron": 2,
+				"boards": 1
+			},
+			"outputs": {
+				"tools": 2
+			},
+			"time": 26,
+			"requires": [
+				"chapter1"
+			]
+		},
+		"rails": {
+			"name": "Roll rail lengths",
+			"inputs": {
+				"billets": 3
+			},
+			"outputs": {
+				"rails": 2
+			},
+			"time": 30,
+			"requires": [
+				"rail_profile"
+			]
+		},
+		"plates": {
+			"name": "Roll iron plate",
+			"inputs": {
+				"billets": 2
+			},
+			"outputs": {
+				"plates": 2
+			},
+			"time": 24,
+			"requires": [
+				"chapter1"
+			]
+		},
+		"fishplates": {
+			"name": "Punch rail joints",
+			"inputs": {
+				"plates": 1,
+				"fasteners": 2
+			},
+			"outputs": {
+				"fishplates": 3
+			},
+			"time": 19,
+			"requires": [
+				"chapter1"
+			]
+		},
+		"wheels": {
+			"name": "Cast wagon wheels",
+			"inputs": {
+				"iron": 3,
+				"charcoal": 1
+			},
+			"outputs": {
+				"wheels": 2
+			},
+			"time": 34,
+			"requires": [
+				"chapter1"
+			]
+		},
+		"axles": {
+			"name": "Turn axles",
+			"inputs": {
+				"billets": 2
+			},
+			"outputs": {
+				"axles": 2
+			},
+			"time": 25,
+			"requires": [
+				"chapter1"
+			]
+		},
+		"coal_iron": {
+			"name": "Smelt iron with coal",
+			"inputs": {
+				"ore": 5,
+				"coal": 3
+			},
+			"outputs": {
+				"iron": 4
+			},
+			"time": 32,
+			"requires": [
+				"coal_heat"
+			]
+		}
+	},
+	"facilities": {
+		"drawing_office": {
+			"name": "Drawing office",
+			"blurb": "Engineers test prototypes here. Open the engineering plans to choose the next improvement.",
+			"preferred_tile": [
+				32,
+				19
+			],
+			"cost": 240,
+			"materials": {
+				"boards": 14,
+				"blocks": 4
+			},
+			"recipes": [],
+			"requires": [
+				"chapter1"
+			],
+			"tiers": [
+				{
+					"name": "Drafting tables",
+					"staff": 0,
+					"speed": 1,
+					"buffer": 0,
+					"effect": "The engineers prove a single new design at a time."
+				}
+			]
+		},
+		"mine": {
+			"name": "Hills mine",
+			"blurb": "Sink a shaft east of the river. Its ore, coal and copper feed the valley furnaces.",
+			"preferred_tile": [
+				54,
+				28
+			],
+			"cost": 340,
+			"materials": {
+				"beams": 8,
+				"boards": 12
+			},
+			"recipes": [
+				"ore",
+				"coal"
+			],
+			"requires": [
+				"chapter1"
+			],
+			"tiers": [
+				{
+					"name": "Headframe",
+					"staff": 2,
+					"speed": 1,
+					"buffer": 20,
+					"effect": "Two operators work independently on each batch."
+				},
+				{
+					"name": "Steam winding house",
+					"staff": 2,
+					"speed": 1.65,
+					"buffer": 34,
+					"effect": "Improved tooling works 65% faster and holds more finished stock.",
+					"cost": 459,
+					"labor": 38,
+					"materials": {
+						"bricks": 18,
+						"gears": 6,
+						"beams": 8
+					}
+				},
+				{
+					"name": "Twin cages",
+					"staff": 3,
+					"speed": 2.4,
+					"buffer": 50,
+					"effect": "Heavy equipment works at 2.4× speed and makes room for a third operator.",
+					"cost": 951,
+					"labor": 50,
+					"materials": {
+						"wheels": 8,
+						"axles": 4,
+						"plates": 14
+					}
+				}
+			],
+			"region": "east"
+		},
+		"kiln": {
+			"name": "Kiln yard",
+			"blurb": "Clay becomes brick in the long kiln. The covered charcoal mound burns local logs.",
+			"preferred_tile": [
+				20,
+				39
+			],
+			"cost": 275,
+			"materials": {
+				"stone": 10,
+				"boards": 6
+			},
+			"recipes": [
+				"charcoal",
+				"bricks"
+			],
+			"requires": [
+				"chapter1"
+			],
+			"tiers": [
+				{
+					"name": "Clamp kiln",
+					"staff": 2,
+					"speed": 1,
+					"buffer": 20,
+					"effect": "Two operators work independently on each batch."
+				},
+				{
+					"name": "Brick flue",
+					"staff": 2,
+					"speed": 1.65,
+					"buffer": 34,
+					"effect": "Improved tooling works 65% faster and holds more finished stock.",
+					"cost": 371,
+					"labor": 38,
+					"materials": {
+						"bricks": 30,
+						"blocks": 6,
+						"tools": 4
+					}
+				},
+				{
+					"name": "Continuous kiln",
+					"staff": 3,
+					"speed": 2.4,
+					"buffer": 50,
+					"effect": "Heavy equipment works at 2.4× speed and makes room for a third operator.",
+					"cost": 770,
+					"labor": 50,
+					"materials": {
+						"bricks": 48,
+						"rails": 8,
+						"axles": 4
+					}
+				}
+			]
+		},
+		"furnace": {
+			"name": "Iron foundry",
+			"blurb": "Cast the first pig iron and wheels here. Later heats produce steel and nonferrous metal.",
+			"preferred_tile": [
+				17,
+				34
+			],
+			"cost": 450,
+			"materials": {
+				"bricks": 12,
+				"beams": 6
+			},
+			"recipes": [
+				"iron",
+				"wheels",
+				"coal_iron"
+			],
+			"requires": [
+				"chapter1"
+			],
+			"tiers": [
+				{
+					"name": "Cupola",
+					"staff": 2,
+					"speed": 1,
+					"buffer": 20,
+					"effect": "Two operators work independently on each batch."
+				},
+				{
+					"name": "Blast furnace",
+					"staff": 2,
+					"speed": 1.65,
+					"buffer": 34,
+					"effect": "Improved tooling works 65% faster and holds more finished stock.",
+					"cost": 607,
+					"labor": 38,
+					"materials": {
+						"bricks": 26,
+						"billets": 6,
+						"blocks": 10
+					}
+				},
+				{
+					"name": "Hot-blast stove",
+					"staff": 3,
+					"speed": 2.4,
+					"buffer": 50,
+					"effect": "Heavy equipment works at 2.4× speed and makes room for a third operator.",
+					"cost": 1260,
+					"labor": 50,
+					"materials": {
+						"plates": 16,
+						"bricks": 32,
+						"tools": 7
+					}
+				}
+			]
+		},
+		"forge": {
+			"name": "Forge",
+			"blurb": "Smiths hammer iron into billets, tools and small railway hardware.",
+			"preferred_tile": [
+				17,
+				27
+			],
+			"cost": 360,
+			"materials": {
+				"blocks": 6,
+				"boards": 10
+			},
+			"recipes": [
+				"billets",
+				"fasteners",
+				"tools",
+				"fishplates",
+				"axles"
+			],
+			"requires": [
+				"chapter1"
+			],
+			"tiers": [
+				{
+					"name": "Smithy",
+					"staff": 2,
+					"speed": 1,
+					"buffer": 20,
+					"effect": "Two operators work independently on each batch."
+				},
+				{
+					"name": "Steam hammer",
+					"staff": 2,
+					"speed": 1.65,
+					"buffer": 34,
+					"effect": "Improved tooling works 65% faster and holds more finished stock.",
+					"cost": 486,
+					"labor": 38,
+					"materials": {
+						"tools": 6,
+						"billets": 7,
+						"blocks": 8
+					}
+				},
+				{
+					"name": "Forging press",
+					"staff": 3,
+					"speed": 2.4,
+					"buffer": 50,
+					"effect": "Heavy equipment works at 2.4× speed and makes room for a third operator.",
+					"cost": 1007,
+					"labor": 50,
+					"materials": {
+						"wheels": 4,
+						"plates": 14,
+						"axles": 5
+					}
+				}
+			]
+		},
+		"rolling_mill": {
+			"name": "Rolling mill",
+			"blurb": "Matched rollers shape billets into rail, flat plate and structural steel.",
+			"preferred_tile": [
+				20,
+				43
+			],
+			"cost": 550,
+			"materials": {
+				"bricks": 8,
+				"gears": 4,
+				"iron": 8
+			},
+			"recipes": [
+				"rails",
+				"plates"
+			],
+			"requires": [
+				"chapter1"
+			],
+			"tiers": [
+				{
+					"name": "Hand-fed rolls",
+					"staff": 2,
+					"speed": 1,
+					"buffer": 20,
+					"effect": "Two operators work independently on each batch."
+				},
+				{
+					"name": "Reversing rolls",
+					"staff": 2,
+					"speed": 1.65,
+					"buffer": 34,
+					"effect": "Improved tooling works 65% faster and holds more finished stock.",
+					"cost": 742,
+					"labor": 38,
+					"materials": {
+						"gears": 8,
+						"axles": 5,
+						"beams": 8
+					}
+				},
+				{
+					"name": "Continuous stands",
+					"staff": 3,
+					"speed": 2.4,
+					"buffer": 50,
+					"effect": "Heavy equipment works at 2.4× speed and makes room for a third operator.",
+					"cost": 1540,
+					"labor": 50,
+					"materials": {
+						"rails": 12,
+						"plates": 15,
+						"tools": 8
+					}
+				}
+			]
+		}
+	},
+	"add_recipes": {
+		"quarry": [
+			"clay"
+		]
+	},
+	"contracts": [
+		{
+			"id": "p_mine_camp",
+			"type": "project",
+			"phase": 0,
+			"title": "Raise the miners’ quarters",
+			"client": "Hills Mining Company",
+			"blurb": "Build a bunkhouse and a tool store beside the far-bank siding survey.",
+			"needs": {
+				"frames": 16,
+				"bricks": 90,
+				"tools": 18,
+				"blocks": 50
+			},
+			"labor": 100,
+			"reward": 2000,
+			"requires": [
+				"chapter1"
+			],
+			"grants": [
+				"camp_hills"
+			],
+			"housing": 8,
+			"location": [
+				56.5,
+				35.4
+			]
+		},
+		{
+			"id": "p_cutting",
+			"type": "project",
+			"phase": 1,
+			"title": "Cut the mine approach",
+			"client": "Valley Railway",
+			"blurb": "Shore the cutting with squared timbers. Fit the first lengths of locally rolled rail.",
+			"needs": {
+				"beams": 100,
+				"blocks": 100,
+				"rails": 64,
+				"tools": 28
+			},
+			"labor": 125,
+			"reward": 3000,
+			"requires": [
+				"c:p_mine_camp",
+				"c:x_proving_rails"
+			],
+			"grants": [
+				"cutting"
+			],
+			"housing": 4,
+			"location": [
+				56.5,
+				35.4
+			],
+			"cost": 650
+		},
+		{
+			"id": "p_siding",
+			"type": "project",
+			"phase": 2,
+			"title": "Lay the Iron Hills siding",
+			"client": "Valley Railway",
+			"blurb": "Spike down the main siding and bolt the new rails together.",
+			"needs": {
+				"sleepers": 360,
+				"rails": 225,
+				"fishplates": 144,
+				"fasteners": 440
+			},
+			"labor": 180,
+			"reward": 4200,
+			"requires": [
+				"c:p_cutting"
+			],
+			"grants": [],
+			"housing": 4,
+			"location": [
+				56.5,
+				35.4
+			],
+			"cost": 1100
+		},
+		{
+			"id": "p_ore_train",
+			"type": "project",
+			"phase": 3,
+			"title": "Fit out the ore train",
+			"client": "Hills Mining Company",
+			"blurb": "Fit out twenty gondolas with four cast wheels apiece. The ore train brings actual loads back to Riverbend.",
+			"needs": {
+				"wheels": 80,
+				"axles": 40,
+				"plates": 135,
+				"beams": 80
+			},
+			"labor": 180,
+			"reward": 4000,
+			"requires": [
+				"c:p_siding"
+			],
+			"grants": [
+				"siding",
+				"chapter2"
+			],
+			"housing": 6,
+			"finish_chapter": 2,
+			"location": [
+				56.5,
+				35.4
+			],
+			"cost": 1400
+		},
+		{
+			"id": "r_rail_profile",
+			"type": "research",
+			"title": "Roll a standard rail",
+			"client": "Riverbend Drawing Office",
+			"branch": "Railway",
+			"effect": "A pair of shaped rollers lets the rolling mill make mainline rail.",
+			"blurb": "A pair of shaped rollers lets the rolling mill make mainline rail.",
+			"needs": {
+				"iron": 5,
+				"gears": 3,
+				"beams": 2
+			},
+			"labor": 30,
+			"cost": 100,
+			"requires": [
+				"chapter1"
+			],
+			"grants": [
+				"rail_profile"
+			]
+		},
+		{
+			"id": "r_tipper",
+			"type": "research",
+			"title": "Tipping wagons",
+			"client": "Riverbend Drawing Office",
+			"branch": "Freight",
+			"effect": "Larger tip wagons add four units to every hauler’s load and eight to the branch train.",
+			"blurb": "Larger tip wagons add four units to every hauler’s load and eight to the branch train.",
+			"needs": {
+				"wheels": 4,
+				"axles": 2,
+				"plates": 5
+			},
+			"labor": 50,
+			"cost": 200,
+			"requires": [
+				"chapter1"
+			],
+			"grants": [
+				"tipper"
+			]
+		},
+		{
+			"id": "r_dies",
+			"type": "research",
+			"title": "Matched forging dies",
+			"client": "Riverbend Drawing Office",
+			"branch": "Machining",
+			"effect": "Repeatable dies increase forge and rolling mill throughput by 35%.",
+			"blurb": "Repeatable dies increase forge and rolling mill throughput by 35%.",
+			"needs": {
+				"iron": 12,
+				"tools": 4,
+				"blocks": 4
+			},
+			"labor": 55,
+			"cost": 220,
+			"requires": [
+				"chapter1"
+			],
+			"grants": [
+				"forge_dies"
+			]
+		},
+		{
+			"id": "s_iron",
+			"type": "standing",
+			"title": "Iron for the lowland shops",
+			"client": "Lowland Mill Co.",
+			"item": "iron",
+			"qty": 12,
+			"requires": [
+				"c:p_mine_camp"
+			],
+			"blurb": "",
+			"price": 29
+		},
+		{
+			"id": "x_switch",
+			"type": "special",
+			"title": "Switches for the junction",
+			"client": "Valley Railway",
+			"item": "fishplates",
+			"qty": 56,
+			"requires": [
+				"cutting"
+			],
+			"blurb": "The junction crew needs spare joint plates.",
+			"delivery": "train",
+			"reward": 2350
+		},
+		{
+			"id": "x_mason",
+			"type": "special",
+			"title": "Bricks for the roundhouse",
+			"client": "Valley Railway",
+			"item": "bricks",
+			"qty": 90,
+			"requires": [
+				"camp_hills"
+			],
+			"blurb": "A new roundhouse is taking shape down the line.",
+			"delivery": "train",
+			"reward": 1950
+		},
+		{
+			"id": "x_proving_rails",
+			"type": "special",
+			"delivery": "train",
+			"title": "Rail for the proving ground",
+			"client": "Valley Railway",
+			"item": "rails",
+			"qty": 70,
+			"reward": 5200,
+			"requires": [
+				"rail_profile"
+			],
+			"grants": [],
+			"blurb": "Send a trial production run to the mainline testing ground. The railway signs off on the profile as the last lengths arrive."
+		},
+		{
+			"id": "r_coal_heat",
+			"type": "research",
+			"title": "Coal-fired iron",
+			"client": "Riverbend Drawing Office",
+			"branch": "Machining",
+			"effect": "A brick-lined charging hearth unlocks a second iron recipe. It uses mine coal and leaves the forestry camps free to cut sleepers.",
+			"blurb": "A brick-lined charging hearth unlocks a second iron recipe. It uses mine coal and leaves the forestry camps free to cut sleepers.",
+			"needs": {
+				"coal": 18,
+				"bricks": 24,
+				"billets": 8
+			},
+			"labor": 65,
+			"cost": 230,
+			"requires": [
+				"camp_hills"
+			],
+			"grants": [
+				"coal_heat"
+			]
+		},
+		{
+			"id": "x_guard_huts",
+			"type": "special",
+			"delivery": "train",
+			"title": "Signals for the cutting",
+			"client": "Valley Railway",
+			"item": "frames",
+			"qty": 24,
+			"reward": 2400,
+			"requires": [
+				"cutting"
+			],
+			"grants": [],
+			"blurb": "Guard huts and lineside stores are needed at every crossing."
+		}
+	],
+	"goals": [
+		{
+			"id": "rail_advance",
+			"title": "Collect the railway advance",
+			"hint": "The railway advances $1,600 to open the Iron Hills. Your depot and orders carry on.",
+			"check": {
+				"type": "contract",
+				"contract": "p_deck"
+			},
+			"focus": "valley",
+			"reward": 1600,
+			"grants": []
+		},
+		{
+			"id": "mine",
+			"title": "Open a mine across the bridge",
+			"hint": "Place a Hills mine on the far bank. Haulers cross the bridge to reach it.",
+			"check": {
+				"type": "facility",
+				"facility": "mine"
+			},
+			"focus": "build",
+			"reward": 0,
+			"grants": []
+		},
+		{
+			"id": "kiln",
+			"title": "Burn charcoal and fire brick",
+			"hint": "A kiln yard uses logs for charcoal, clay and firewood for bricks. Switch clay on at the quarry.",
+			"check": {
+				"type": "facility",
+				"facility": "kiln"
+			},
+			"focus": "build",
+			"reward": 0,
+			"grants": []
+		},
+		{
+			"id": "furnace",
+			"title": "Pour the valley’s first iron",
+			"hint": "Build the foundry. It needs bricks from the kiln; its first heat consumes ore and charcoal.",
+			"check": {
+				"type": "facility",
+				"facility": "furnace"
+			},
+			"focus": "build",
+			"reward": 0,
+			"grants": []
+		},
+		{
+			"id": "forge",
+			"title": "Put the smiths to work",
+			"hint": "Build a forge and choose billets, spikes and tool kits as your next orders need them.",
+			"check": {
+				"type": "facility",
+				"facility": "forge"
+			},
+			"focus": "build",
+			"reward": 0,
+			"grants": []
+		},
+		{
+			"id": "drawing_office",
+			"title": "Open the drawing office",
+			"hint": "The office takes boards and stone blocks. Its engineers turn parts made here into new equipment.",
+			"check": {
+				"type": "facility",
+				"facility": "drawing_office"
+			},
+			"focus": "build",
+			"reward": 0,
+			"grants": []
+		},
+		{
+			"id": "rail_profile",
+			"title": "Prove a rail profile",
+			"hint": "Open Engineering plans in Valley. Haulers deliver iron, gears and beams to the drawing office.",
+			"check": {
+				"type": "contract",
+				"contract": "r_rail_profile"
+			},
+			"focus": "valley",
+			"reward": 0,
+			"grants": []
+		},
+		{
+			"id": "p_mine_camp",
+			"title": "Settle the Iron Hills",
+			"hint": "The miners’ quarters need wall frames, bricks, tools and stone. Start the build in Orders.",
+			"check": {
+				"type": "contract",
+				"contract": "p_mine_camp"
+			},
+			"focus": "orders",
+			"reward": 0,
+			"grants": []
+		},
+		{
+			"id": "rolling_mill",
+			"title": "Build your rolling mill",
+			"hint": "A rolling mill turns forge billets into flat plate and rails for the new siding.",
+			"check": {
+				"type": "facility",
+				"facility": "rolling_mill"
+			},
+			"focus": "build",
+			"reward": 0,
+			"grants": []
+		},
+		{
+			"id": "x_proving_rails",
+			"title": "Send trial rail down the main line",
+			"hint": "Accept the proving-ground shipment in Orders. Supply its wagon with locally rolled rail while the miners settle in.",
+			"check": {
+				"type": "contract",
+				"contract": "x_proving_rails"
+			},
+			"focus": "orders",
+			"reward": 0,
+			"grants": []
+		},
+		{
+			"id": "p_cutting",
+			"title": "Build the mine approach",
+			"hint": "Supply the cutting with the first local rails.",
+			"check": {
+				"type": "contract",
+				"contract": "p_cutting"
+			},
+			"focus": "orders",
+			"reward": 0,
+			"grants": []
+		},
+		{
+			"id": "p_siding",
+			"title": "Lay the mine siding",
+			"hint": "Keep the original sawmill on sleepers and the forge on spikes and joints.",
+			"check": {
+				"type": "contract",
+				"contract": "p_siding"
+			},
+			"focus": "orders",
+			"reward": 0,
+			"grants": []
+		},
+		{
+			"id": "p_ore_train",
+			"title": "Dispatch the ore train",
+			"hint": "Cast wheels, turn axles and roll plates to complete the ore train.",
+			"check": {
+				"type": "contract",
+				"contract": "p_ore_train"
+			},
+			"focus": "orders",
+			"reward": 0,
+			"grants": []
+		}
+	]
+}

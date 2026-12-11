@@ -1,0 +1,995 @@
+{
+	"number": 3,
+	"title": "The Agricultural Plains",
+	"blurb": "Bring empty crates back to the Orchard Co-op. Grow grain and flax and establish a market at the edge of Riverbend.",
+	"finale": "Market day in Riverbend",
+	"complete_text": "The market stalls fill with bread and orchard juice. Copper prospectors and turbine engineers arrive on the afternoon freight.",
+	"items": {
+		"wheat": {
+			"name": "Wheat",
+			"one": "sheaf",
+			"value": 8,
+			"target": 6,
+			"blurb": "Sheaves threshed for the mill."
+		},
+		"flax": {
+			"name": "Flax",
+			"one": "bundle",
+			"value": 11,
+			"target": 4,
+			"blurb": "Strong fibres for linen, twine and canvas."
+		},
+		"apples": {
+			"name": "Crated apples",
+			"one": "crate",
+			"value": 21,
+			"target": 5,
+			"blurb": "The co-op fills your timber crates in its orchard."
+		},
+		"flour": {
+			"name": "Flour",
+			"one": "sack",
+			"value": 17,
+			"target": 5,
+			"blurb": "Ground wheat for the town bakery."
+		},
+		"bran": {
+			"name": "Bran",
+			"one": "sack",
+			"value": 9,
+			"target": 2,
+			"blurb": "The outer layer of grain is valuable feed for the co-op."
+		},
+		"bread": {
+			"name": "Bread",
+			"one": "loaf",
+			"value": 19,
+			"target": 4,
+			"blurb": "Fresh loaves from the brick ovens."
+		},
+		"juice": {
+			"name": "Apple juice",
+			"one": "gallon",
+			"value": 32,
+			"target": 3,
+			"blurb": "Juice measured by the gallon and shipped in coopered barrels."
+		},
+		"linen": {
+			"name": "Linen",
+			"one": "bolt",
+			"value": 28,
+			"target": 3,
+			"blurb": "Fine flax cloth woven for workers and market stalls."
+		},
+		"twine": {
+			"name": "Twine",
+			"one": "spool",
+			"value": 14,
+			"target": 3,
+			"blurb": "Twisted flax for sacks and winding wire."
+		},
+		"sacks": {
+			"name": "Grain sacks",
+			"one": "sack",
+			"value": 25,
+			"target": 3,
+			"blurb": "Linen bags ready for the next harvest."
+		},
+		"preserves": {
+			"name": "Preserves",
+			"one": "jar",
+			"value": 44,
+			"target": 2,
+			"blurb": "An orchard crop sealed for the winter market."
+		},
+		"barrels": {
+			"name": "Barrels",
+			"one": "barrel",
+			"value": 33,
+			"target": 3,
+			"blurb": "Coopered staves held with iron hardware."
+		},
+		"canvas": {
+			"name": "Canvas",
+			"one": "roll",
+			"value": 38,
+			"target": 3,
+			"blurb": "Heavy cloth for canopies, insulation and locomotive seats."
+		}
+	},
+	"recipes": {
+		"wheat": {
+			"name": "Thresh wheat",
+			"inputs": {},
+			"outputs": {
+				"wheat": 5
+			},
+			"time": 26,
+			"requires": [
+				"chapter2"
+			]
+		},
+		"flax": {
+			"name": "Pull flax",
+			"inputs": {},
+			"outputs": {
+				"flax": 4
+			},
+			"time": 25,
+			"requires": [
+				"chapter2"
+			]
+		},
+		"apples": {
+			"name": "Fill apple crates",
+			"inputs": {
+				"crates": 4
+			},
+			"outputs": {
+				"apples": 4
+			},
+			"time": 28,
+			"requires": [
+				"chapter2"
+			]
+		},
+		"flour": {
+			"name": "Mill white flour",
+			"inputs": {
+				"wheat": 4
+			},
+			"outputs": {
+				"flour": 4,
+				"bran": 1
+			},
+			"time": 24,
+			"requires": [
+				"chapter2"
+			]
+		},
+		"linen": {
+			"name": "Weave linen",
+			"inputs": {
+				"flax": 3
+			},
+			"outputs": {
+				"linen": 2
+			},
+			"time": 24,
+			"requires": [
+				"chapter2"
+			]
+		},
+		"twine": {
+			"name": "Spin twine",
+			"inputs": {
+				"flax": 2
+			},
+			"outputs": {
+				"twine": 4
+			},
+			"time": 20,
+			"requires": [
+				"chapter2"
+			]
+		},
+		"sacks": {
+			"name": "Sew grain sacks",
+			"inputs": {
+				"linen": 2,
+				"twine": 1
+			},
+			"outputs": {
+				"sacks": 4
+			},
+			"time": 18,
+			"requires": [
+				"chapter2"
+			]
+		},
+		"canvas": {
+			"name": "Weave sailcloth",
+			"inputs": {
+				"flax": 4,
+				"twine": 1
+			},
+			"outputs": {
+				"canvas": 2
+			},
+			"time": 30,
+			"requires": [
+				"chapter2"
+			]
+		},
+		"bread": {
+			"name": "Bake loaves",
+			"inputs": {
+				"flour": 3,
+				"firewood": 1
+			},
+			"outputs": {
+				"bread": 6
+			},
+			"time": 28,
+			"requires": [
+				"chapter2"
+			]
+		},
+		"barrels": {
+			"name": "Cooper casks",
+			"inputs": {
+				"boards": 4,
+				"fasteners": 2
+			},
+			"outputs": {
+				"barrels": 2
+			},
+			"time": 25,
+			"requires": [
+				"chapter2"
+			]
+		},
+		"juice": {
+			"name": "Press barrelled juice",
+			"inputs": {
+				"apples": 4,
+				"barrels": 1
+			},
+			"outputs": {
+				"juice": 4
+			},
+			"time": 29,
+			"requires": [
+				"chapter2"
+			],
+			"returns": {
+				"crates": 4
+			}
+		},
+		"preserves": {
+			"name": "Cook apple preserves",
+			"inputs": {
+				"apples": 4,
+				"firewood": 1
+			},
+			"outputs": {
+				"preserves": 3
+			},
+			"time": 27,
+			"requires": [
+				"chapter2"
+			],
+			"returns": {
+				"crates": 4
+			}
+		},
+		"wholemeal": {
+			"name": "Bake wholemeal loaves",
+			"inputs": {
+				"bran": 2,
+				"flour": 2,
+				"firewood": 1
+			},
+			"outputs": {
+				"bread": 7
+			},
+			"time": 26,
+			"requires": [
+				"chapter2"
+			]
+		},
+		"press_twice": {
+			"name": "Press juice a second time",
+			"inputs": {
+				"apples": 4,
+				"barrels": 1,
+				"twine": 1
+			},
+			"outputs": {
+				"juice": 5
+			},
+			"time": 31,
+			"requires": [
+				"cold_press"
+			],
+			"returns": {
+				"crates": 4
+			}
+		}
+	},
+	"facilities": {
+		"farm": {
+			"name": "Grain and flax farm",
+			"blurb": "Plant grain for the flour mill and pull flax for the looms.",
+			"preferred_tile": [
+				33,
+				14
+			],
+			"cost": 1800,
+			"materials": {
+				"boards": 18,
+				"tools": 5
+			},
+			"recipes": [
+				"wheat",
+				"flax"
+			],
+			"requires": [
+				"chapter2"
+			],
+			"tiers": [
+				{
+					"name": "Smallholding",
+					"staff": 2,
+					"speed": 1,
+					"buffer": 20,
+					"effect": "Two operators work independently on each batch."
+				},
+				{
+					"name": "Threshing barn",
+					"staff": 2,
+					"speed": 1.65,
+					"buffer": 34,
+					"effect": "Improved tooling works 65% faster and holds more finished stock.",
+					"cost": 2850,
+					"labor": 38,
+					"materials": {
+						"tools": 7,
+						"wheels": 4,
+						"gears": 6
+					}
+				},
+				{
+					"name": "Mechanical harvesters",
+					"staff": 3,
+					"speed": 2.4,
+					"buffer": 50,
+					"effect": "Heavy equipment works at 2.4× speed and makes room for a third operator.",
+					"cost": 6250,
+					"labor": 50,
+					"materials": {
+						"axles": 8,
+						"canvas": 10,
+						"plates": 12
+					}
+				}
+			]
+		},
+		"orchard": {
+			"name": "Co-op orchard",
+			"blurb": "The co-op that bought your first crates now packs them with apples. Build east of the river near the branch.",
+			"preferred_tile": [
+				55,
+				40
+			],
+			"cost": 1650,
+			"materials": {
+				"frames": 4,
+				"crates": 8
+			},
+			"recipes": [
+				"apples"
+			],
+			"requires": [
+				"chapter2"
+			],
+			"tiers": [
+				{
+					"name": "Fruit rows",
+					"staff": 2,
+					"speed": 1,
+					"buffer": 20,
+					"effect": "Two operators work independently on each batch."
+				},
+				{
+					"name": "Packing shed",
+					"staff": 2,
+					"speed": 1.65,
+					"buffer": 34,
+					"effect": "Improved tooling works 65% faster and holds more finished stock.",
+					"cost": 2900,
+					"labor": 38,
+					"materials": {
+						"frames": 5,
+						"crates": 15,
+						"tools": 6
+					}
+				},
+				{
+					"name": "Orchard elevator",
+					"staff": 3,
+					"speed": 2.4,
+					"buffer": 50,
+					"effect": "Heavy equipment works at 2.4× speed and makes room for a third operator.",
+					"cost": 6500,
+					"labor": 50,
+					"materials": {
+						"gears": 12,
+						"canvas": 12,
+						"wheels": 6
+					}
+				}
+			],
+			"region": "east"
+		},
+		"flour_mill": {
+			"name": "Flour mill",
+			"blurb": "The stones turn wheat into flour and bran for the grain merchants.",
+			"preferred_tile": [
+				31,
+				12
+			],
+			"cost": 2400,
+			"materials": {
+				"gears": 6,
+				"blocks": 12,
+				"boards": 10
+			},
+			"recipes": [
+				"flour"
+			],
+			"requires": [
+				"chapter2"
+			],
+			"tiers": [
+				{
+					"name": "Millstones",
+					"staff": 2,
+					"speed": 1,
+					"buffer": 20,
+					"effect": "Two operators work independently on each batch."
+				},
+				{
+					"name": "Roller grinders",
+					"staff": 2,
+					"speed": 1.65,
+					"buffer": 34,
+					"effect": "Improved tooling works 65% faster and holds more finished stock.",
+					"cost": 4200,
+					"labor": 38,
+					"materials": {
+						"blocks": 12,
+						"axles": 5,
+						"gears": 8
+					}
+				},
+				{
+					"name": "Sifting house",
+					"staff": 3,
+					"speed": 2.4,
+					"buffer": 50,
+					"effect": "Heavy equipment works at 2.4× speed and makes room for a third operator.",
+					"cost": 8800,
+					"labor": 50,
+					"materials": {
+						"sacks": 18,
+						"plates": 12,
+						"twine": 14
+					}
+				}
+			]
+		},
+		"bakery": {
+			"name": "Town bakery",
+			"blurb": "Wood-fired ovens turn flour into loaves for the market.",
+			"preferred_tile": [
+				25,
+				15
+			],
+			"cost": 1900,
+			"materials": {
+				"bricks": 16,
+				"boards": 12
+			},
+			"recipes": [
+				"bread",
+				"wholemeal"
+			],
+			"requires": [
+				"chapter2"
+			],
+			"tiers": [
+				{
+					"name": "Bakehouse",
+					"staff": 2,
+					"speed": 1,
+					"buffer": 20,
+					"effect": "Two operators work independently on each batch."
+				},
+				{
+					"name": "Double ovens",
+					"staff": 2,
+					"speed": 1.65,
+					"buffer": 34,
+					"effect": "Improved tooling works 65% faster and holds more finished stock.",
+					"cost": 3350,
+					"labor": 38,
+					"materials": {
+						"bricks": 28,
+						"plates": 5,
+						"tools": 6
+					}
+				},
+				{
+					"name": "Traveling oven",
+					"staff": 3,
+					"speed": 2.4,
+					"buffer": 50,
+					"effect": "Heavy equipment works at 2.4× speed and makes room for a third operator.",
+					"cost": 7100,
+					"labor": 50,
+					"materials": {
+						"bricks": 45,
+						"axles": 7,
+						"plates": 12
+					}
+				}
+			]
+		},
+		"press": {
+			"name": "Orchard press",
+			"blurb": "Press apple juice or cook preserves. Empty orchard crates come back into the yard for another trip.",
+			"preferred_tile": [
+				23,
+				12
+			],
+			"cost": 2250,
+			"materials": {
+				"frames": 4,
+				"tools": 4,
+				"gears": 5
+			},
+			"recipes": [
+				"juice",
+				"preserves",
+				"press_twice"
+			],
+			"requires": [
+				"chapter2"
+			],
+			"tiers": [
+				{
+					"name": "Screw press",
+					"staff": 2,
+					"speed": 1,
+					"buffer": 20,
+					"effect": "Two operators work independently on each batch."
+				},
+				{
+					"name": "Hydraulic press",
+					"staff": 2,
+					"speed": 1.65,
+					"buffer": 34,
+					"effect": "Improved tooling works 65% faster and holds more finished stock.",
+					"cost": 3800,
+					"labor": 38,
+					"materials": {
+						"plates": 8,
+						"axles": 4,
+						"barrels": 5
+					}
+				},
+				{
+					"name": "Twin presses",
+					"staff": 3,
+					"speed": 2.4,
+					"buffer": 50,
+					"effect": "Heavy equipment works at 2.4× speed and makes room for a third operator.",
+					"cost": 8500,
+					"labor": 50,
+					"materials": {
+						"plates": 15,
+						"tools": 10,
+						"canvas": 8
+					}
+				}
+			]
+		},
+		"weaving_shed": {
+			"name": "Weaving shed",
+			"blurb": "Hackle flax, spin twine and weave the cloth used from farm to engine cab.",
+			"preferred_tile": [
+				28,
+				10
+			],
+			"cost": 2150,
+			"materials": {
+				"beams": 12,
+				"gears": 5,
+				"tools": 3
+			},
+			"recipes": [
+				"linen",
+				"twine",
+				"sacks",
+				"canvas"
+			],
+			"requires": [
+				"chapter2"
+			],
+			"tiers": [
+				{
+					"name": "Hand looms",
+					"staff": 2,
+					"speed": 1,
+					"buffer": 20,
+					"effect": "Two operators work independently on each batch."
+				},
+				{
+					"name": "Shuttle looms",
+					"staff": 2,
+					"speed": 1.65,
+					"buffer": 34,
+					"effect": "Improved tooling works 65% faster and holds more finished stock.",
+					"cost": 3650,
+					"labor": 38,
+					"materials": {
+						"gears": 8,
+						"twine": 10,
+						"boards": 12
+					}
+				},
+				{
+					"name": "Jacquard looms",
+					"staff": 3,
+					"speed": 2.4,
+					"buffer": 50,
+					"effect": "Heavy equipment works at 2.4× speed and makes room for a third operator.",
+					"cost": 8050,
+					"labor": 50,
+					"materials": {
+						"axles": 7,
+						"linen": 14,
+						"plates": 10
+					}
+				}
+			]
+		}
+	},
+	"add_recipes": {
+		"workshop": [
+			"barrels"
+		]
+	},
+	"contracts": [
+		{
+			"id": "p_market_hall",
+			"type": "project",
+			"phase": 0,
+			"title": "Raise the market hall",
+			"client": "Riverbend Market",
+			"blurb": "Local timber and stone become a covered market with room for two traders.",
+			"needs": {
+				"trusses": 27,
+				"bricks": 150,
+				"frames": 38,
+				"tools": 48
+			},
+			"labor": 140,
+			"reward": 4400,
+			"requires": [
+				"chapter2"
+			],
+			"grants": [],
+			"housing": 8,
+			"location": [
+				37.5,
+				18.5
+			],
+			"cost": 3200
+		},
+		{
+			"id": "p_grain_exchange",
+			"type": "project",
+			"phase": 1,
+			"title": "Open the grain exchange",
+			"client": "Fenwick Bakers",
+			"blurb": "Stock the grain counters with bagged flour and bread. Grain merchants open a regular route.",
+			"needs": {
+				"sacks": 140,
+				"flour": 240,
+				"bread": 260,
+				"gears": 48
+			},
+			"labor": 135,
+			"reward": 4600,
+			"requires": [
+				"c:p_market_hall"
+			],
+			"grants": [
+				"grain_exchange"
+			],
+			"housing": 4,
+			"location": [
+				37.5,
+				18.5
+			],
+			"cost": 8500
+		},
+		{
+			"id": "p_orchard_exchange",
+			"type": "project",
+			"phase": 2,
+			"title": "Open the cider arcade",
+			"client": "Orchard Co-op",
+			"blurb": "Hoist the awnings and stock the co-op counters with juice, preserves and fresh fruit.",
+			"needs": {
+				"canvas": 75,
+				"apples": 180,
+				"juice": 170,
+				"preserves": 155
+			},
+			"labor": 135,
+			"reward": 4600,
+			"requires": [
+				"c:p_market_hall"
+			],
+			"grants": [
+				"orchard_exchange"
+			],
+			"housing": 4,
+			"location": [
+				37.5,
+				18.5
+			],
+			"cost": 10500
+		},
+		{
+			"id": "p_market",
+			"type": "project",
+			"phase": 3,
+			"title": "Hold the first valley fair",
+			"client": "Riverbend Market",
+			"blurb": "Furnish the completed market and supply both traders for their first fair.",
+			"needs": {
+				"furniture": 70,
+				"linen": 100,
+				"bread": 260,
+				"juice": 145,
+				"barrels": 55
+			},
+			"labor": 190,
+			"reward": 5800,
+			"requires": [
+				"grain_exchange",
+				"orchard_exchange",
+				"c:x_bread_run",
+				"c:x_cider_run"
+			],
+			"grants": [
+				"market",
+				"chapter3"
+			],
+			"housing": 6,
+			"finish_chapter": 3,
+			"location": [
+				37.5,
+				18.5
+			],
+			"cost": 16000
+		},
+		{
+			"id": "r_loom",
+			"type": "research",
+			"title": "Flying shuttle",
+			"client": "Riverbend Drawing Office",
+			"branch": "Machining",
+			"effect": "A flying shuttle raises weaving shed capacity by 40%.",
+			"blurb": "A flying shuttle raises weaving shed capacity by 40%.",
+			"needs": {
+				"tools": 8,
+				"twine": 15,
+				"gears": 10
+			},
+			"labor": 75,
+			"cost": 2700,
+			"requires": [
+				"chapter2",
+				"forge_dies"
+			],
+			"grants": [
+				"flying_shuttle"
+			]
+		},
+		{
+			"id": "r_backhaul",
+			"type": "research",
+			"title": "Paired freight manifests",
+			"client": "Riverbend Drawing Office",
+			"branch": "Freight",
+			"effect": "A paired manifest doubles branch freight capacity and sends more empty crates to the orchard.",
+			"blurb": "A paired manifest doubles branch freight capacity and sends more empty crates to the orchard.",
+			"needs": {
+				"sacks": 12,
+				"crates": 12,
+				"plates": 6
+			},
+			"labor": 70,
+			"cost": 4200,
+			"requires": [
+				"chapter2",
+				"tipper"
+			],
+			"grants": [
+				"backhaul"
+			]
+		},
+		{
+			"id": "s_bread",
+			"type": "standing",
+			"title": "Bread for the lowland towns",
+			"client": "Fenwick Bakers",
+			"item": "bread",
+			"qty": 24,
+			"requires": [
+				"grain_exchange"
+			],
+			"blurb": "",
+			"price": 19
+		},
+		{
+			"id": "s_juice",
+			"type": "standing",
+			"title": "Juice for the hotel kitchens",
+			"client": "Riverbend Market",
+			"item": "juice",
+			"qty": 12,
+			"requires": [
+				"orchard_exchange"
+			],
+			"blurb": "",
+			"price": 36
+		},
+		{
+			"id": "x_bran",
+			"type": "special",
+			"title": "Feed for the co-op",
+			"client": "Orchard Co-op",
+			"item": "bran",
+			"qty": 60,
+			"requires": [
+				"chapter2"
+			],
+			"blurb": "The co-op buys the bran that comes off your millstones.",
+			"delivery": "train",
+			"reward": 2850
+		},
+		{
+			"id": "x_linen",
+			"type": "special",
+			"title": "Linen for the boarding house",
+			"client": "Riverbend School",
+			"item": "linen",
+			"qty": 50,
+			"requires": [
+				"chapter2"
+			],
+			"blurb": "Fit the school boarding rooms with new linen.",
+			"delivery": "train",
+			"reward": 3950
+		},
+		{
+			"id": "x_bread_run",
+			"type": "special",
+			"delivery": "train",
+			"title": "The market bread round",
+			"client": "Fenwick Bakers",
+			"item": "bread",
+			"qty": 390,
+			"reward": 8800,
+			"requires": [
+				"grain_exchange"
+			],
+			"grants": [],
+			"blurb": "Fill the bakery wagons over several departures. Shopkeepers take regular deliveries while the orchard counters are being finished."
+		},
+		{
+			"id": "x_cider_run",
+			"type": "special",
+			"delivery": "train",
+			"title": "The orchard market round",
+			"client": "Orchard Co-op",
+			"item": "juice",
+			"qty": 230,
+			"reward": 9200,
+			"requires": [
+				"orchard_exchange"
+			],
+			"grants": [],
+			"blurb": "Ship juice down the main line in barrels from your cooper. Take empty crates across the branch so the co-op can pack the next crop."
+		},
+		{
+			"id": "r_cold_press",
+			"type": "research",
+			"title": "Two-stage fruit press",
+			"client": "Riverbend Drawing Office",
+			"branch": "Machining",
+			"effect": "A second pressing gives five gallons of juice from the usual four crates of apples.",
+			"blurb": "A second pressing gives five gallons of juice from the usual four crates of apples.",
+			"needs": {
+				"plates": 18,
+				"twine": 15,
+				"barrels": 10
+			},
+			"labor": 75,
+			"cost": 5500,
+			"requires": [
+				"orchard_exchange"
+			],
+			"grants": [
+				"cold_press"
+			]
+		}
+	],
+	"goals": [
+		{
+			"id": "p_market_hall",
+			"title": "Raise the market hall",
+			"hint": "Begin the hall in Orders. Build the orchard and grain lines in whichever order you prefer.",
+			"check": {
+				"type": "contract",
+				"contract": "p_market_hall"
+			},
+			"focus": "orders",
+			"reward": 0,
+			"grants": []
+		},
+		{
+			"id": "market_trader",
+			"title": "Welcome your first trader",
+			"hint": "Complete either the grain exchange or the cider arcade. The other trader keeps its place.",
+			"check": {
+				"type": "any_contract",
+				"contracts": [
+					"p_grain_exchange",
+					"p_orchard_exchange"
+				]
+			},
+			"focus": "orders",
+			"reward": 0,
+			"grants": []
+		},
+		{
+			"id": "market_traders",
+			"title": "Open both trading aisles",
+			"hint": "Use a grain farm, flour mill, bakery and weaving shed for the grain aisle; a co-op orchard and press for the cider aisle.",
+			"check": {
+				"type": "all_contracts",
+				"contracts": [
+					"p_grain_exchange",
+					"p_orchard_exchange"
+				]
+			},
+			"focus": "orders",
+			"reward": 0,
+			"grants": []
+		},
+		{
+			"id": "market_rounds",
+			"title": "Run both market rounds",
+			"hint": "Take the bread and juice rounds in Orders. They can run together; prioritize a freight order or reserve stock to protect the other lines.",
+			"check": {
+				"type": "all_contracts",
+				"contracts": [
+					"x_bread_run",
+					"x_cider_run"
+				]
+			},
+			"focus": "orders",
+			"reward": 0,
+			"grants": []
+		},
+		{
+			"id": "p_market",
+			"title": "Hold the first valley fair",
+			"hint": "Deliver food, cloth and market furniture. The market opens the route to the copper works.",
+			"check": {
+				"type": "contract",
+				"contract": "p_market"
+			},
+			"focus": "orders",
+			"reward": 0,
+			"grants": []
+		}
+	]
+}

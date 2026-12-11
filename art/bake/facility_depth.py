@@ -97,17 +97,23 @@ def partition(tree, frame):
     return [[depth, [v for rect in rects for v in rect]] for depth, rects in sorted(bands.items())]
 
 
-with open(os.path.join(SPRITES, 'manifest.json')) as handle:
+campaign = '--campaign' in sys.argv
+if campaign:
+    import models_campaign
+with open(os.path.join(SPRITES, 'campaign_manifest.json' if campaign else 'manifest.json')) as handle:
     frames = json.load(handle)['sprites']
 layers = {}
 for name, facings in sorted(frames.items()):
     kind, tier_tag, tier = name.rpartition('_t')
-    if not tier_tag or not hasattr(buildings, kind):
+    if not tier_tag or (kind not in models_campaign.FACILITIES if campaign else not hasattr(buildings, kind)):
         continue
     bpy.ops.wm.read_factory_settings(use_empty=True)
     lib._materials.clear()
     model = lib.empty(name)
-    getattr(buildings, kind)(model, int(tier))
+    if campaign:
+        models_campaign.build_facility(model, kind, int(tier))
+    else:
+        getattr(buildings, kind)(model, int(tier))
     layers[name] = [partition(model_tree(model, f), frame) for f, frame in enumerate(facings)]
-with open(os.path.join(SPRITES, 'facility_depth.json'), 'w') as handle:
+with open(os.path.join(SPRITES, 'campaign_depth.json' if campaign else 'facility_depth.json'), 'w') as handle:
     json.dump(layers, handle, separators=(',', ':'))

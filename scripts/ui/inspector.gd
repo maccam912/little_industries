@@ -15,6 +15,9 @@ var _staff_more: Button
 var _output: Label
 var _busy: ProgressBar
 var _buffers: Label
+var _register: Label
+var _motor_button: Button
+var _motor_note: Label
 var _upgrade: Button
 var _upgrade_note: Label
 var _site_rows: Array = []
@@ -22,6 +25,7 @@ var _labour: ProgressBar
 var _priority_buttons := []
 var _pause: Button
 var _demolish: Button
+var _demolish_note: Label
 var _demolish_armed := false
 var _recipe_buttons := {}
 
@@ -57,7 +61,7 @@ func signature() -> String:
 			var unlocked := []
 			for recipe in sim.data.facilities[facility.type].get("recipes", []):
 				unlocked.append(int(sim.recipe_unlocked(recipe)))
-			return "%d%d%d%s%s" % [facility.tier, int(facility.built), facility.site, enabled, str(unlocked)]
+			return "%d/%d/%d/%s/%s/%d/%d" % [facility.tier, int(facility.built), facility.site, enabled, str(unlocked), int(facility.motorized), sim.power_capacity()]
 		"lot":
 			var contract := _lot_contract()
 			var order: Sim.Order = sim.orders.get(contract.get("id", ""))
@@ -65,7 +69,7 @@ func signature() -> String:
 		"bridge":
 			var parts := [str(sim.bridge_stage)]
 			for contract: Dictionary in sim.data.contracts:
-				if contract["type"] == "project":
+				if contract["type"] == "project" and int(contract.get("chapter", 1)) == 1:
 					var order: Sim.Order = sim.orders[contract["id"]]
 					parts.append("%d%d" % [int(order.unlocked), int(order.active)])
 			return "".join(parts)
@@ -77,6 +81,12 @@ func build() -> void:
 	_priority_buttons.clear()
 	_site_rows.clear()
 	_upgrade = null
+	_staff_value = null
+	_output = null
+	_register = null
+	_motor_button = null
+	_motor_note = null
+	_pause = null
 	_demolish = null
 	_labour = null
 	match kind:
@@ -110,7 +120,7 @@ func _build_facility() -> void:
 	var about := UI.vbox(4)
 	about.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if facility.built:
-		about.add_child(UI.label("Tier %d of 3 · %s" % [facility.tier, sim.tier_def(facility)["name"]], "Strong", 17))
+		about.add_child(UI.label("Tier %d of %d · %s" % [facility.tier, def["tiers"].size(), sim.tier_def(facility)["name"]], "Strong", 17, true))
 		about.add_child(UI.label(sim.tier_def(facility)["effect"], "MutedLabel", 16, true))
 	else:
 		about.add_child(UI.label("Under construction", "Strong", 17))
@@ -118,6 +128,10 @@ func _build_facility() -> void:
 	head.add_child(about)
 	add_child(head)
 
+	if facility.built and def["kind"] == "office":
+		var plans := UI.button("View engineering plans", "Primary", "upgrade")
+		plans.pressed.connect(game.open_panel.bind("engineering"))
+		add_child(plans)
 	_status_box = UI.vbox(0)
 	add_child(_status_box)
 
@@ -125,6 +139,8 @@ func _build_facility() -> void:
 		_site_block(sim.sites.get(facility.site))
 	if facility.built and def["kind"] == "store":
 		_store_block(facility)
+	if facility.built and def["kind"] == "maker" and sim.power_capacity() > 0:
+		_motor_block(facility)
 	if facility.built and sim.max_staff(facility) > 0:
 		_staff_block()
 	if facility.built and def["kind"] == "maker":
@@ -146,11 +162,15 @@ func _build_facility() -> void:
 		add_child(output)
 	if facility.built and def["kind"] == "maker":
 		_priority_block()
-	if facility.built:
+	if facility.built and def["tiers"].size() > 1:
 		_upgrade_block(facility)
+	if facility.built and sim.max_staff(facility) > 0:
+		section("Works register")
+		_register = UI.label("", "MutedLabel", 16, true)
+		add_child(_register)
 	if facility.id != sim.warehouse_id:
 		var tools := UI.hbox(8)
-		if facility.built and def["kind"] != "store":
+		if facility.built and def["kind"] not in ["store", "office"]:
 			_pause = UI.button("", "", "pause", UI.SMALL_TAP)
 			_pause.pressed.connect(_toggle_pause)
 			tools.add_child(_pause)
@@ -161,6 +181,8 @@ func _build_facility() -> void:
 		_demolish.pressed.connect(_demolish_pressed)
 		tools.add_child(_demolish)
 		add_child(tools)
+		_demolish_note = UI.label("", "MutedLabel", 15, true)
+		add_child(_demolish_note)
 
 
 func _store_block(facility: Sim.Facility) -> void:
@@ -198,13 +220,21 @@ func _staff_block() -> void:
 
 
 func _recipe_block(facility: Sim.Facility) -> void:
-	var recipes: Array = sim.data.facilities[facility.type].get("recipes", [])
+	var recipes := []
+	var outputs := {}
+	for id in sim.data.facilities[facility.type].get("recipes", []):
+		var recipe: Dictionary = sim.data.recipes[id]
+		if int(recipe.get("chapter", 1)) <= sim.chapter_number():
+			recipes.append(id)
+			var product: String = recipe["outputs"].keys()[0]
+			outputs[product] = int(outputs.get(product, 0)) + 1
 	if recipes.size() <= 1:
 		return
 	var card := UI.panel("Card")
 	var box := UI.vbox(6)
 	box.add_child(UI.label("Products", "Strong", 18))
 	box.add_child(UI.label("Switched-on products take turns, one batch each. Products at their target are skipped.", "MutedLabel", 15, true))
+	var alternatives := []
 	var flow := HFlowContainer.new()
 	flow.add_theme_constant_override("h_separation", 8)
 	flow.add_theme_constant_override("v_separation", 8)
@@ -214,6 +244,16 @@ func _recipe_block(facility: Sim.Facility) -> void:
 		button.toggle_mode = true
 		button.custom_minimum_size = Vector2(0, UI.SMALL_TAP)
 		button.text = sim.data.items[item]["name"]
+		if outputs[item] > 1:
+			var method: Dictionary = sim.data.recipes[recipe]
+			button.text = method["name"]
+			var inputs := []
+			for ingredient in method["inputs"]:
+				inputs.append("%d %s" % [method["inputs"][ingredient], Advisor.item_name(sim, ingredient)])
+			var formula := "%s · %s → %d %s" % [method["name"], ", ".join(inputs), method["outputs"][item], Advisor.item_name(sim, item)]
+			button.tooltip_text = formula
+			if sim.recipe_unlocked(recipe):
+				alternatives.append(formula)
 		button.icon = Bank.icon(item)
 		button.expand_icon = true
 		button.add_theme_constant_override("icon_max_width", 30)
@@ -234,6 +274,8 @@ func _recipe_block(facility: Sim.Facility) -> void:
 		flow.add_child(button)
 		_recipe_buttons[recipe] = button
 	box.add_child(flow)
+	if not alternatives.is_empty():
+		box.add_child(UI.label("\n".join(alternatives), "MutedLabel", 15, true))
 	card.add_child(box)
 	add_child(card)
 
@@ -259,6 +301,45 @@ func _priority_block() -> void:
 	add_child(row)
 
 
+func _motor_block(facility: Sim.Facility) -> void:
+	var card := UI.panel("Card")
+	var box := UI.vbox(5)
+	box.add_child(UI.label("Electric drive", "Title", 22))
+	_motor_note = UI.label("", "MutedLabel", 16, true)
+	box.add_child(_motor_note)
+	_motor_button = UI.button("Remove motor" if facility.motorized else "Fit a motor", "", "upgrade", UI.SMALL_TAP)
+	_motor_button.pressed.connect(_change_drive)
+	box.add_child(_motor_button)
+	card.add_child(box)
+	add_child(card)
+
+
+func _change_drive() -> void:
+	var facility: Sim.Facility = sim.facilities[target]
+	var ok: bool = sim.cmd_remove_motor(target) if facility.motorized else sim.cmd_retrofit(target)
+	game.command_feedback(ok, "place")
+	refresh()
+
+
+func _update_register(facility: Sim.Facility) -> void:
+	var lines := ["%s goods produced here" % String.num_int64(facility.produced)]
+	var parts := []
+	for item in facility.made_items:
+		parts.append("%d %s" % [facility.made_items[item], Advisor.item_name(sim, item)])
+	if not parts.is_empty():
+		lines.append(", ".join(parts))
+	for id in facility.contributions:
+		var contract: Dictionary = sim.data.contract_index.get(id, {})
+		if contract.is_empty():
+			continue
+		var goods: Dictionary = facility.contributions[id]
+		var supplied := []
+		for item in goods:
+			supplied.append("%d %s" % [goods[item], Advisor.item_name(sim, item)])
+		lines.append("%s · supplied %s" % [contract["title"], ", ".join(supplied)])
+	_register.text = "\n".join(lines)
+
+
 func _upgrade_block(facility: Sim.Facility) -> void:
 	var tiers: Array = sim.data.facilities[facility.type]["tiers"]
 	if facility.tier >= tiers.size():
@@ -271,7 +352,7 @@ func _upgrade_block(facility: Sim.Facility) -> void:
 	var box := UI.vbox(6)
 	var head := UI.hbox(8)
 	head.add_child(UI.icon_image("upgrade", 24, UI.BRASS))
-	head.add_child(UI.label("Next: %s" % next["name"], "Title", 22))
+	head.add_child(UI.label("Next · %s" % next["name"], "Title", 22, true))
 	box.add_child(head)
 	box.add_child(UI.label(next["effect"], "", 17, true))
 	box.add_child(materials_row(next["materials"]))
@@ -344,6 +425,13 @@ func _update_facility() -> void:
 		if facility.staff_target < cap and facility.tier < 3 and cap < 3 and facility.staff_target == cap:
 			note += " The top tier seats a third worker."
 		_staff_note.text = note
+	if _register:
+		_update_register(facility)
+	if _motor_note:
+		var message: String = "Motor fitted." if facility.motorized else sim.retrofit_error(facility)
+		var boost := 100 if sim.flags.has("efficient_drives") else 60
+		_motor_note.text = "%s Grid %d/%d drives. A motor raises this building’s speed by %d%%." % [message, sim.power_used(), sim.power_capacity(), boost]
+		_motor_button.disabled = facility.site != 0 if facility.motorized else message != ""
 	if _output:
 		var made := 0
 		for value in facility.made:
@@ -380,6 +468,12 @@ func _update_facility() -> void:
 		_upgrade_note.text = error + "." if error != "" else ""
 		_upgrade_note.visible = error != ""
 	if _demolish:
+		var reason: String = sim.demolition_error(facility)
+		_demolish.disabled = reason != ""
+		_demolish_note.text = reason
+		_demolish_note.visible = reason != ""
+		if _demolish.disabled:
+			_demolish_armed = false
 		var refund := int(sim.data.facilities[facility.type]["cost"]) / 2
 		if not facility.built:
 			refund = int(sim.data.facilities[facility.type]["cost"])
@@ -505,7 +599,7 @@ func _build_bridge() -> void:
 		stages.add_child(row)
 	add_child(stages)
 	for contract: Dictionary in sim.data.contracts:
-		if contract["type"] != "project":
+		if contract["type"] != "project" or int(contract.get("chapter", 1)) != 1:
 			continue
 		var order: Sim.Order = sim.orders[contract["id"]]
 		if order.done or not order.unlocked:

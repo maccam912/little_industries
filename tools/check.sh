@@ -7,7 +7,9 @@ trap 'rm -f "$run_log"' EXIT
 {
     "$godot_bin" --headless --path "$project" --editor --import &&
     "$godot_bin" --headless --path "$project" --script res://tests/sim_test.gd &&
-    "$godot_bin" --headless --path "$project" --script res://tests/smoke.gd
+    "$godot_bin" --headless --path "$project" --script res://tests/campaign_systems.gd &&
+    "$godot_bin" --headless --path "$project" --script res://tests/smoke.gd &&
+    "$godot_bin" --headless --path "$project" --script res://tests/campaign_ui.gd
 } 2>&1 | tee "$run_log"
 if grep -Eq '(SCRIPT ERROR:|Parse Error:|^ERROR:|^WARNING:)' "$run_log"; then
     exit 1

@@ -159,7 +159,7 @@ func _continue_game() -> void:
 		title_status.text = "The saved depot could not be loaded."
 		return
 	_playing = true
-	game.start(sim, saved["view"], {"focus": saved["focus"], "zoom": saved["zoom"]})
+	game.start(sim, saved["view"], saved)
 	_show(Screen.GAME)
 
 

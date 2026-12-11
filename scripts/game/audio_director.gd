@@ -18,18 +18,32 @@ const CUES := {
 	"pick": [-5.0, 0.25], "chisel": [-10.0, 0.25], "mallet": [-9.0, 0.3], "steam_puff": [-22.0, 0.8],
 	"drop_wood": [-17.0, 0.22], "drop_stone": [-16.0, 0.22], "load_wagon": [-12.0, 0.2],
 	"train_whistle": [-10.0, 2.0], "train_arrive": [-7.0, 3.0], "train_depart": [-6.0, 3.0],
+	"works_whistle": [-10.0, 2.5],
 	"ui_tap": [-12.0, 0.04], "ui_open": [-13.0, 0.08], "ui_close": [-14.0, 0.08], "ui_place": [-7.0, 0.1],
 	"ui_error": [-10.0, 0.2], "ui_turn": [-11.0, 0.1], "stamp": [-3.0, 0.1], "coins": [-8.0, 0.3],
 	"paper": [-11.0, 0.5], "bell": [-8.0, 0.5], "build_done": [-6.0, 0.4], "demolish": [0.0, 0.3],
 	"hire": [-8.0, 0.3], "celebration": [-3.0, 5.0],
+	"hot_iron": [-10.0, 0.7], "furnace": [-2.0, 1.8], "rollers": [-16.0, 1.5],
+	"grain_mill": [-15.0, 1.5], "fruit_press": [-1.0, 1.4], "loom": [-7.0, 1.1],
+	"machine_lathe": [0.0, 1.6], "dynamo": [0.0, 1.8], "drop_iron": [-12.0, 0.3],
 }
 const UI_CUES := {
 	"tap": "ui_tap", "select": "ui_tap", "open": "ui_open", "close": "ui_close", "turn": "ui_turn",
 	"place": "ui_place", "error": "ui_error", "stamp": "stamp", "coin": "coins", "hire": "hire",
 	"demolish": "demolish", "fanfare": "celebration",
 }
-const WORK_CUES := {"workshop": "workshop", "quarry": "pick", "stoneyard": "chisel", "framing": "mallet"}
-const STONE := ["stone", "blocks"]
+const WORK_CUES := {
+	"workshop": "workshop", "quarry": "pick", "stoneyard": "chisel", "framing": "mallet",
+	"mine": "pick", "kiln": "furnace", "furnace": "furnace", "forge": "hot_iron",
+	"rolling_mill": "rollers", "flour_mill": "grain_mill", "press": "fruit_press",
+	"weaving_shed": "loom", "glassworks": "furnace", "wireworks": "rollers",
+	"machine_shop": "machine_lathe", "electrical_works": "dynamo", "boiler_shop": "hot_iron",
+	"engine_works": "machine_lathe",
+}
+const STONE := ["stone", "blocks", "ore", "coal", "limestone", "copper_ore", "bricks"]
+const METAL := ["iron", "billets", "steel", "rails", "axles", "wheelsets", "wheels", "fishplates",
+	"fasteners", "plates", "bearings", "steel_beams", "motors", "boiler", "steel_gears", "tools",
+	"tubes", "rivets", "rods", "brakes", "couplers", "copper", "pumps", "chassis", "turbines"]
 
 class WorldVoice extends AudioStreamPlayer2D:
 	var tile := Vector2.ZERO
@@ -215,6 +229,10 @@ func ui(name: String) -> void:
 		play(UI_CUES[name])
 
 
+func whistle(works_engine: bool) -> void:
+	play("works_whistle" if works_engine else "train_whistle")
+
+
 func _free_voice(volume: float) -> WorldVoice:
 	var quietest: WorldVoice = _pool[0]
 	for player in _pool:
@@ -245,11 +263,16 @@ func on_event(event: Dictionary) -> void:
 						play_at(WORK_CUES[event["kind"]], event["pos"], key, 0.0, event["facility"])
 		"drop":
 			if event["dst"] in ["store", "stage", "site"]:
-				play_at("drop_stone" if event["item"] in STONE else "drop_wood", event["pos"])
+				var cue := "drop_wood"
+				if event["item"] in STONE:
+					cue = "drop_stone"
+				elif event["item"] in METAL:
+					cue = "drop_iron"
+				play_at(cue, event["pos"])
 		"loaded":
 			play_at("load_wagon", Vector2(28.0, 36.5))
 		"train_coming":
-			play("train_whistle")
+			whistle(world.sim.locomotive_commissioned or world.sim.trial_service)
 			_scheduled.append([world.sim.time + 5.5, "train_arrive", Vector2(27.0, 36.5)])
 		"train_left":
 			play_at("train_depart", Vector2(27.0, 36.5), "", 3.0)

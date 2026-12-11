@@ -1,0 +1,903 @@
+{
+	"number": 4,
+	"title": "The Electric Valley",
+	"blurb": "Turn the river into a source of power. Roll steel, wind copper coils and fit motors to the shops you already own.",
+	"finale": "The valley lights come on",
+	"complete_text": "Current reaches the depot. Electric motors spin up in the old workshops, and the railway invites Riverbend to build its own locomotive.",
+	"items": {
+		"copper_ore": {
+			"name": "Copper ore",
+			"one": "ore",
+			"value": 13,
+			"target": 5,
+			"blurb": "Green-streaked ore from deeper shafts in the hills."
+		},
+		"sand": {
+			"name": "Silica sand",
+			"one": "sack",
+			"value": 6,
+			"target": 4,
+			"blurb": "Washed sand for bottles, glass and lenses."
+		},
+		"limestone": {
+			"name": "Limestone",
+			"one": "block",
+			"value": 9,
+			"target": 4,
+			"blurb": "A pale stone used in steelmaking and concrete."
+		},
+		"copper": {
+			"name": "Copper bars",
+			"one": "bar",
+			"value": 34,
+			"target": 4,
+			"blurb": "Refined copper for windings and tubes."
+		},
+		"wire": {
+			"name": "Copper wire",
+			"one": "coil",
+			"value": 24,
+			"target": 6,
+			"blurb": "Drawn wire for the valley power lines."
+		},
+		"glass": {
+			"name": "Glass",
+			"one": "sheet",
+			"value": 20,
+			"target": 4,
+			"blurb": "Clear panes from the glass furnace."
+		},
+		"insulators": {
+			"name": "Insulators",
+			"one": "insulator",
+			"value": 22,
+			"target": 4,
+			"blurb": "Glazed ceramic bells keep high lines clear of their poles."
+		},
+		"steel": {
+			"name": "Steel",
+			"one": "ingot",
+			"value": 48,
+			"target": 6,
+			"blurb": "Refined iron for the heaviest railway work."
+		},
+		"steel_beams": {
+			"name": "Steel girders",
+			"one": "girder",
+			"value": 75,
+			"target": 3,
+			"blurb": "Structural members rolled from steel."
+		},
+		"concrete": {
+			"name": "Concrete",
+			"one": "batch",
+			"value": 25,
+			"target": 3,
+			"blurb": "Aggregate bound with fired limestone."
+		},
+		"coils": {
+			"name": "Field coils",
+			"one": "coil",
+			"value": 53,
+			"target": 3,
+			"blurb": "Insulated copper windings for motors and generators."
+		},
+		"lamps": {
+			"name": "Lamps",
+			"one": "lamp",
+			"value": 51,
+			"target": 2,
+			"blurb": "Glass and copper in an enamel light fitting."
+		},
+		"motors": {
+			"name": "Electric motors",
+			"one": "motor",
+			"value": 145,
+			"target": 2,
+			"blurb": "A finished drive ready to fit to an existing workshop."
+		},
+		"turbines": {
+			"name": "Turbines",
+			"one": "turbine",
+			"value": 185,
+			"target": 1,
+			"blurb": "A machined runner turns river water into shaft power."
+		},
+		"pumps": {
+			"name": "Industrial pumps",
+			"one": "pump",
+			"value": 130,
+			"target": 1,
+			"blurb": "A precision pump for the powerhouse and boiler shops."
+		}
+	},
+	"recipes": {
+		"copper_ore": {
+			"name": "Work the copper seam",
+			"inputs": {},
+			"outputs": {
+				"copper_ore": 3
+			},
+			"time": 24,
+			"requires": [
+				"chapter3"
+			]
+		},
+		"sand": {
+			"name": "Wash silica sand",
+			"inputs": {},
+			"outputs": {
+				"sand": 4
+			},
+			"time": 18,
+			"requires": [
+				"chapter3"
+			]
+		},
+		"limestone": {
+			"name": "Quarry limestone",
+			"inputs": {},
+			"outputs": {
+				"limestone": 3
+			},
+			"time": 20,
+			"requires": [
+				"chapter3"
+			]
+		},
+		"copper": {
+			"name": "Smelt copper",
+			"inputs": {
+				"copper_ore": 4,
+				"charcoal": 2
+			},
+			"outputs": {
+				"copper": 3
+			},
+			"time": 33,
+			"requires": [
+				"chapter3"
+			]
+		},
+		"steel": {
+			"name": "Refine steel",
+			"inputs": {
+				"iron": 3,
+				"coal": 2,
+				"limestone": 1
+			},
+			"outputs": {
+				"steel": 3
+			},
+			"time": 36,
+			"requires": [
+				"chapter3"
+			]
+		},
+		"wire": {
+			"name": "Draw wire",
+			"inputs": {
+				"copper": 2
+			},
+			"outputs": {
+				"wire": 5
+			},
+			"time": 26,
+			"requires": [
+				"chapter3"
+			]
+		},
+		"glass": {
+			"name": "Melt sheet glass",
+			"inputs": {
+				"sand": 4,
+				"limestone": 1,
+				"coal": 1
+			},
+			"outputs": {
+				"glass": 4
+			},
+			"time": 29,
+			"requires": [
+				"chapter3"
+			]
+		},
+		"insulators": {
+			"name": "Glaze insulators",
+			"inputs": {
+				"clay": 3,
+				"glass": 1
+			},
+			"outputs": {
+				"insulators": 3
+			},
+			"time": 25,
+			"requires": [
+				"chapter3"
+			]
+		},
+		"steel_beams": {
+			"name": "Roll steel girders",
+			"inputs": {
+				"steel": 3
+			},
+			"outputs": {
+				"steel_beams": 2
+			},
+			"time": 29,
+			"requires": [
+				"chapter3"
+			]
+		},
+		"concrete": {
+			"name": "Mix powerhouse concrete",
+			"inputs": {
+				"limestone": 2,
+				"stone": 3,
+				"coal": 1
+			},
+			"outputs": {
+				"concrete": 5
+			},
+			"time": 25,
+			"requires": [
+				"chapter3"
+			]
+		},
+		"coils": {
+			"name": "Wind field coils",
+			"inputs": {
+				"wire": 4,
+				"linen": 1
+			},
+			"outputs": {
+				"coils": 2
+			},
+			"time": 34,
+			"requires": [
+				"chapter3"
+			]
+		},
+		"lamps": {
+			"name": "Assemble lamp fittings",
+			"inputs": {
+				"wire": 2,
+				"glass": 2,
+				"plates": 1
+			},
+			"outputs": {
+				"lamps": 3
+			},
+			"time": 32,
+			"requires": [
+				"chapter3"
+			]
+		},
+		"turbines": {
+			"name": "Machine turbine runners",
+			"inputs": {
+				"steel": 5,
+				"axles": 2,
+				"plates": 3
+			},
+			"outputs": {
+				"turbines": 1
+			},
+			"time": 65,
+			"requires": [
+				"chapter3"
+			]
+		},
+		"pumps": {
+			"name": "Machine pressure pumps",
+			"inputs": {
+				"iron": 4,
+				"axles": 2,
+				"copper": 2
+			},
+			"outputs": {
+				"pumps": 2
+			},
+			"time": 47,
+			"requires": [
+				"chapter3"
+			]
+		},
+		"motors": {
+			"name": "Assemble electric motors",
+			"inputs": {
+				"coils": 3,
+				"axles": 2,
+				"steel": 2
+			},
+			"outputs": {
+				"motors": 2
+			},
+			"time": 50,
+			"requires": [
+				"first_current"
+			]
+		}
+	},
+	"facilities": {
+		"glassworks": {
+			"name": "Glassworks",
+			"blurb": "Melt clean sand in the tank furnace and fire glazed insulators.",
+			"preferred_tile": [
+				15,
+				44
+			],
+			"cost": 7500,
+			"materials": {
+				"bricks": 26,
+				"plates": 6,
+				"blocks": 12
+			},
+			"recipes": [
+				"glass",
+				"insulators"
+			],
+			"requires": [
+				"chapter3"
+			],
+			"tiers": [
+				{
+					"name": "Pot furnace",
+					"staff": 2,
+					"speed": 1,
+					"buffer": 20,
+					"effect": "Two operators work independently on each batch."
+				},
+				{
+					"name": "Tank furnace",
+					"staff": 2,
+					"speed": 1.65,
+					"buffer": 34,
+					"effect": "Improved tooling works 65% faster and holds more finished stock.",
+					"cost": 10200,
+					"labor": 38,
+					"materials": {
+						"bricks": 35,
+						"glass": 8,
+						"plates": 8
+					}
+				},
+				{
+					"name": "Annealing lehr",
+					"staff": 3,
+					"speed": 2.4,
+					"buffer": 50,
+					"effect": "Heavy equipment works at 2.4× speed and makes room for a third operator.",
+					"cost": 24000,
+					"labor": 50,
+					"materials": {
+						"steel_beams": 10,
+						"motors": 2,
+						"bricks": 26
+					}
+				}
+			]
+		},
+		"wireworks": {
+			"name": "Wireworks",
+			"blurb": "Draw copper into wire and wind field coils with textile insulation.",
+			"preferred_tile": [
+				40,
+				47
+			],
+			"cost": 8800,
+			"materials": {
+				"bricks": 18,
+				"axles": 6,
+				"gears": 8
+			},
+			"recipes": [
+				"wire",
+				"coils"
+			],
+			"requires": [
+				"chapter3"
+			],
+			"tiers": [
+				{
+					"name": "Draw bench",
+					"staff": 2,
+					"speed": 1,
+					"buffer": 20,
+					"effect": "Two operators work independently on each batch."
+				},
+				{
+					"name": "Wire train",
+					"staff": 2,
+					"speed": 1.65,
+					"buffer": 34,
+					"effect": "Improved tooling works 65% faster and holds more finished stock.",
+					"cost": 13500,
+					"labor": 38,
+					"materials": {
+						"copper": 18,
+						"axles": 8,
+						"tools": 8
+					}
+				},
+				{
+					"name": "Continuous winder",
+					"staff": 3,
+					"speed": 2.4,
+					"buffer": 50,
+					"effect": "Heavy equipment works at 2.4× speed and makes room for a third operator.",
+					"cost": 28500,
+					"labor": 50,
+					"materials": {
+						"motors": 3,
+						"steel_beams": 9,
+						"coils": 9
+					}
+				}
+			]
+		},
+		"machine_shop": {
+			"name": "Machine shop",
+			"blurb": "Turn shafts and pump bodies on the lathes. The railway will need this shop for precision running gear.",
+			"preferred_tile": [
+				36,
+				46
+			],
+			"cost": 10500,
+			"materials": {
+				"plates": 12,
+				"tools": 8,
+				"frames": 6
+			},
+			"recipes": [
+				"turbines",
+				"pumps"
+			],
+			"requires": [
+				"chapter3"
+			],
+			"tiers": [
+				{
+					"name": "Engine lathe",
+					"staff": 2,
+					"speed": 1,
+					"buffer": 20,
+					"effect": "Two operators work independently on each batch."
+				},
+				{
+					"name": "Toolroom lathe",
+					"staff": 2,
+					"speed": 1.65,
+					"buffer": 34,
+					"effect": "Improved tooling works 65% faster and holds more finished stock.",
+					"cost": 15800,
+					"labor": 38,
+					"materials": {
+						"steel": 18,
+						"axles": 9,
+						"tools": 10
+					}
+				},
+				{
+					"name": "Precision toolroom",
+					"staff": 3,
+					"speed": 2.4,
+					"buffer": 50,
+					"effect": "Heavy equipment works at 2.4× speed and makes room for a third operator.",
+					"cost": 35000,
+					"labor": 50,
+					"materials": {
+						"motors": 3,
+						"steel_beams": 12,
+						"pumps": 3
+					}
+				}
+			]
+		},
+		"electrical_works": {
+			"name": "Electrical works",
+			"blurb": "Fit field coils, lamps and motors by hand, one winding at a time.",
+			"preferred_tile": [
+				32,
+				49
+			],
+			"cost": 9800,
+			"materials": {
+				"bricks": 24,
+				"wire": 8,
+				"tools": 6
+			},
+			"recipes": [
+				"lamps",
+				"motors"
+			],
+			"requires": [
+				"chapter3"
+			],
+			"tiers": [
+				{
+					"name": "Winding tables",
+					"staff": 2,
+					"speed": 1,
+					"buffer": 20,
+					"effect": "Two operators work independently on each batch."
+				},
+				{
+					"name": "Insulated benches",
+					"staff": 2,
+					"speed": 1.65,
+					"buffer": 34,
+					"effect": "Improved tooling works 65% faster and holds more finished stock.",
+					"cost": 14500,
+					"labor": 38,
+					"materials": {
+						"insulators": 16,
+						"coils": 9,
+						"steel": 14
+					}
+				},
+				{
+					"name": "Motor test floor",
+					"staff": 3,
+					"speed": 2.4,
+					"buffer": 50,
+					"effect": "Heavy equipment works at 2.4× speed and makes room for a third operator.",
+					"cost": 31500,
+					"labor": 50,
+					"materials": {
+						"motors": 3,
+						"steel_beams": 10,
+						"lamps": 9
+					}
+				}
+			]
+		}
+	},
+	"add_recipes": {
+		"mine": [
+			"copper_ore"
+		],
+		"quarry": [
+			"sand",
+			"limestone"
+		],
+		"furnace": [
+			"copper",
+			"steel"
+		],
+		"rolling_mill": [
+			"steel_beams"
+		],
+		"stoneyard": [
+			"concrete"
+		]
+	},
+	"contracts": [
+		{
+			"id": "p_weir",
+			"type": "project",
+			"phase": 0,
+			"title": "Build the river weir",
+			"client": "Riverbend Water Board",
+			"blurb": "Anchor the weir in stone and concrete and install the stop gates.",
+			"needs": {
+				"blocks": 180,
+				"concrete": 350,
+				"steel_beams": 84,
+				"plates": 90
+			},
+			"labor": 165,
+			"reward": 6000,
+			"requires": [
+				"chapter3"
+			],
+			"grants": [],
+			"housing": 6,
+			"location": [
+				43.5,
+				43.5
+			],
+			"cost": 18000
+		},
+		{
+			"id": "p_powerhouse",
+			"type": "project",
+			"phase": 1,
+			"title": "Commission the powerhouse",
+			"client": "Riverbend Water Board",
+			"blurb": "Hoist the turbine runners into place and connect the generator windings. First current can supply two motor drives.",
+			"needs": {
+				"turbines": 18,
+				"coils": 110,
+				"pumps": 30,
+				"steel_beams": 115,
+				"glass": 140
+			},
+			"labor": 195,
+			"reward": 6800,
+			"requires": [
+				"c:p_weir"
+			],
+			"grants": [
+				"first_current"
+			],
+			"housing": 6,
+			"location": [
+				43.5,
+				43.5
+			],
+			"cost": 52000
+		},
+		{
+			"id": "p_lighting",
+			"type": "project",
+			"phase": 2,
+			"title": "Light the streets",
+			"client": "Riverbend Council",
+			"blurb": "Fit the lamps along Riverbend’s street and string insulated copper to its homes.",
+			"needs": {
+				"lamps": 175,
+				"wire": 420,
+				"insulators": 190,
+				"beams": 140
+			},
+			"labor": 150,
+			"reward": 6200,
+			"requires": [
+				"first_current"
+			],
+			"grants": [
+				"lighting"
+			],
+			"housing": 3,
+			"location": [
+				43.5,
+				43.5
+			],
+			"cost": 58000
+		},
+		{
+			"id": "p_substation",
+			"type": "project",
+			"phase": 3,
+			"title": "Build the industrial substation",
+			"client": "Valley Power Company",
+			"blurb": "Wire the switchgear and commission a bank of industrial motors. The substation adds four workshop connections.",
+			"needs": {
+				"motors": 72,
+				"wire": 400,
+				"coils": 125,
+				"concrete": 190
+			},
+			"labor": 180,
+			"reward": 7200,
+			"requires": [
+				"first_current"
+			],
+			"grants": [
+				"substation"
+			],
+			"housing": 4,
+			"location": [
+				43.5,
+				43.5
+			],
+			"cost": 75000
+		},
+		{
+			"id": "p_grid",
+			"type": "project",
+			"phase": 4,
+			"title": "Link the valley grid",
+			"client": "Valley Power Company",
+			"blurb": "Tie the town and the works together and add the second turbine bank. Eight workshops can now run electric drives.",
+			"needs": {
+				"turbines": 25,
+				"motors": 60,
+				"steel_beams": 158,
+				"insulators": 220
+			},
+			"labor": 200,
+			"reward": 8000,
+			"requires": [
+				"lighting",
+				"substation",
+				"motor_trial"
+			],
+			"grants": [
+				"grid",
+				"chapter4"
+			],
+			"housing": 6,
+			"finish_chapter": 4,
+			"location": [
+				43.5,
+				43.5
+			],
+			"cost": 120000
+		},
+		{
+			"id": "r_flux",
+			"type": "research",
+			"title": "Metered furnace charge",
+			"client": "Riverbend Drawing Office",
+			"branch": "Machining",
+			"effect": "Carefully measured flux increases foundry throughput by 35%.",
+			"blurb": "Carefully measured flux increases foundry throughput by 35%.",
+			"needs": {
+				"limestone": 16,
+				"tools": 10,
+				"steel": 8
+			},
+			"labor": 90,
+			"cost": 12000,
+			"requires": [
+				"chapter3",
+				"forge_dies"
+			],
+			"grants": [
+				"flux"
+			]
+		},
+		{
+			"id": "r_drives",
+			"type": "research",
+			"title": "High-efficiency drives",
+			"client": "Riverbend Drawing Office",
+			"branch": "Power",
+			"effect": "Improved windings increase the electric speed bonus from 60% to 100%.",
+			"blurb": "Improved windings increase the electric speed bonus from 60% to 100%.",
+			"needs": {
+				"motors": 3,
+				"coils": 8,
+				"wire": 18
+			},
+			"labor": 85,
+			"cost": 26000,
+			"requires": [
+				"first_current"
+			],
+			"grants": [
+				"efficient_drives"
+			]
+		},
+		{
+			"id": "s_wire",
+			"type": "standing",
+			"title": "Wire for the telegraph",
+			"client": "Valley Telegraph",
+			"item": "wire",
+			"qty": 24,
+			"requires": [
+				"c:p_weir"
+			],
+			"blurb": "",
+			"price": 27
+		},
+		{
+			"id": "x_glass",
+			"type": "special",
+			"title": "Windows for the schoolhouse",
+			"client": "Riverbend School",
+			"item": "glass",
+			"qty": 110,
+			"requires": [
+				"chapter3"
+			],
+			"blurb": "New south-facing schoolrooms look out on the market.",
+			"delivery": "train",
+			"reward": 6750
+		},
+		{
+			"id": "x_pumps",
+			"type": "special",
+			"title": "Pumps for the lowland works",
+			"client": "Lowland Mill Co.",
+			"item": "pumps",
+			"qty": 25,
+			"requires": [
+				"first_current"
+			],
+			"blurb": "The mill needs reliable pressure for its new machinery.",
+			"delivery": "train",
+			"reward": 9250
+		},
+		{
+			"id": "x_station_controls",
+			"type": "special",
+			"delivery": "train",
+			"title": "A lighting system for the junction",
+			"client": "Valley Railway",
+			"item": "lamps",
+			"qty": 100,
+			"reward": 7600,
+			"requires": [
+				"lighting"
+			],
+			"grants": [],
+			"blurb": "The stationmaster contracts the same crews who lit Riverbend."
+		},
+		{
+			"id": "x_headworks",
+			"type": "special",
+			"delivery": "train",
+			"title": "Concrete for the headworks",
+			"client": "Riverbend Water Board",
+			"item": "concrete",
+			"qty": 112,
+			"reward": 11500,
+			"requires": [
+				"chapter3"
+			],
+			"grants": [],
+			"blurb": "The water board will buy the first trainloads of concrete for its intake channel. The payment helps hire the weir crew."
+		}
+	],
+	"goals": [
+		{
+			"id": "p_weir",
+			"title": "Anchor the weir",
+			"hint": "The quarry supplies limestone and the stoneyard mixes concrete. Open the new copper seam and put the steel line to work.",
+			"check": {
+				"type": "contract",
+				"contract": "p_weir"
+			},
+			"focus": "orders",
+			"reward": 0,
+			"grants": []
+		},
+		{
+			"id": "p_powerhouse",
+			"title": "Bring the first generator online",
+			"hint": "Use the machine shop for turbines and pumps. Wind field coils at the wireworks.",
+			"check": {
+				"type": "contract",
+				"contract": "p_powerhouse"
+			},
+			"focus": "orders",
+			"reward": 0,
+			"grants": []
+		},
+		{
+			"id": "first_circuit",
+			"title": "Connect a town or industry circuit",
+			"hint": "Light the streets or wire the industrial substation first. Commissioned power lets you fit motors from a workshop’s inspector.",
+			"check": {
+				"type": "any_contract",
+				"contracts": [
+					"p_lighting",
+					"p_substation"
+				]
+			},
+			"focus": "orders",
+			"reward": 0,
+			"grants": []
+		},
+		{
+			"id": "motor_trial",
+			"title": "Put electric power to work",
+			"hint": "Tap a working shop and fit one of your motors. Give it a recipe for goods the valley needs; the engineer records twelve completed electric batches.",
+			"check": {
+				"type": "powered_batches",
+				"count": 12
+			},
+			"focus": "production",
+			"reward": 1200,
+			"grants": [
+				"motor_trial"
+			]
+		},
+		{
+			"id": "p_grid",
+			"title": "Connect the valley grid",
+			"hint": "Finish both circuits, then bring the second turbine bank online.",
+			"check": {
+				"type": "contract",
+				"contract": "p_grid"
+			},
+			"focus": "orders",
+			"reward": 0,
+			"grants": []
+		}
+	]
+}

@@ -362,6 +362,11 @@ static func money(amount: int) -> String:
 	return ("-$" if amount < 0 else "$") + digits + out
 
 
+static func duration(seconds: float) -> String:
+	var minutes := int(seconds / 60.0)
+	return "%d h %02d min" % [minutes / 60, minutes % 60]
+
+
 static func clock(seconds: float) -> String:
 	var whole := maxi(ceili(seconds), 0)
 	return "%d:%02d" % [whole / 60, whole % 60]

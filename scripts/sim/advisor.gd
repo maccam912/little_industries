@@ -16,10 +16,12 @@ static func facility_name(sim: Sim, facility: Sim.Facility) -> String:
 
 
 static func producers(sim: Sim, item: String) -> Array:
-	var recipe := sim.data.recipe_for(item)
 	var names := []
-	for type in sim.data.facilities_for(recipe):
-		names.append(sim.data.facilities[type]["name"])
+	for recipe in sim.data.recipes_for(item):
+		for type in sim.data.facilities_for(recipe):
+			var name: String = sim.data.facilities[type]["name"]
+			if not names.has(name):
+				names.append(name)
 	return names
 
 
@@ -46,6 +48,14 @@ static func explain(sim: Sim, facility: Sim.Facility) -> Dictionary:
 	if def["kind"] == "store":
 		return {"headline": "Storing goods", "cause": "Unassigned workers haul between here, your buildings and the platform.",
 			"action": "", "tone": Tone.GOOD}
+	if def["kind"] == "office":
+		for site: Sim.Site in sim.sites.values():
+			if site.kind == "research":
+				return {"headline": "Proving " + sim.data.contract_index[site.contract]["title"],
+					"cause": "The test crew is collecting parts and assembling the prototype.",
+					"action": "Open engineering plans to see the deliveries.", "tone": Tone.GOOD}
+		return {"headline": "Drawing tables ready", "cause": "The engineers can take on another prototype.",
+			"action": "Choose a design in engineering plans.", "tone": Tone.NOTE}
 	var making := ""
 	if facility.recipe != "":
 		making = item_name(sim, sim.data.recipes[facility.recipe]["outputs"].keys()[0])
@@ -82,17 +92,38 @@ static func explain(sim: Sim, facility: Sim.Facility) -> Dictionary:
 		Sim.Status.WAIT_INPUT:
 			var item := facility.wait_item
 			var name := item_name(sim, item)
+			if sim.branch_cargo.get(item, 0) > 0 and sim.branch_leg == 2:
+				return {"headline": "Waiting for " + name, "cause": "The incoming train is carrying the next load.",
+					"action": "Haulers can collect the load when it reaches Riverbend.", "tone": Tone.NOTE}
+			if sim.siding_stock.get(item, 0) > 0 and sim.stock.get(item, 0) <= 0:
+				return {"headline": "Waiting for " + name, "cause": "The next load is at the Iron Hills siding.",
+					"action": "Choose a freight priority in Valley Railway.", "tone": Tone.NOTE}
 			if sim.available(item) > 0:
 				return {"headline": "Waiting for " + name, "cause": "There are %s in stock, but every hauler is busy." % name,
 					"action": "Hire a worker, or set this building's priority to High.", "tone": Tone.WARN}
 			var makers := producers(sim, item)
 			var built := false
+			var enabled := false
+			var paused := false
+			var recipes := sim.data.recipes_for(item)
 			for other: Sim.Facility in sim.facilities.values():
 				if other.built and makers.has(facility_name(sim, other)):
 					built = true
+					for recipe in other.enabled:
+						if recipes.has(recipe) and sim.recipe_unlocked(recipe):
+							if other.paused:
+								paused = true
+							else:
+								enabled = true
 			if not built:
 				return {"headline": "Waiting for " + name, "cause": "Nothing in the valley makes %s yet." % name,
 					"action": "Build a %s." % " or ".join(makers), "tone": Tone.WARN}
+			if not enabled:
+				if paused:
+					return {"headline": "Waiting for " + name, "cause": "The shop assigned to make it is paused.",
+						"action": "Resume production at the %s." % makers[0], "tone": Tone.WARN}
+				return {"headline": "Waiting for " + name, "cause": "No working shop has this recipe switched on.",
+					"action": "Open the %s and choose a recipe for %s." % [makers[0], name], "tone": Tone.WARN}
 			return {"headline": "Waiting for " + name, "cause": "Your %s cannot keep up." % " and ".join(makers),
 				"action": "Give the %s more workers, upgrade it, or build another." % makers[0], "tone": Tone.WARN}
 	return {"headline": "", "cause": "", "action": "", "tone": Tone.NOTE}

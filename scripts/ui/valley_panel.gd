@@ -1,5 +1,5 @@
 extends "res://scripts/ui/panel_base.gd"
-## The chapter, a map of the valley and the road so far.
+## Campaign itinerary and the working valley map.
 
 const Minimap = preload("res://scripts/ui/minimap.gd")
 
@@ -7,54 +7,60 @@ var _stats: Label
 
 
 func signature() -> String:
-	return "%d%d" % [sim.goal_index, int(sim.chapter_done)]
+	return "%d/%d/%d/%d" % [sim.goal_index, sim.chapter_number(), int(sim.campaign_complete()), int(sim.pending_trial or sim.trial_service)]
 
 
 func build() -> void:
+	var number: int = sim.chapter_number()
+	var current: Dictionary = sim.data.chapters[number - 1]
 	var chapter := UI.panel("Paper")
-	var box := UI.vbox(4)
-	box.add_child(UI.label("Chapter one", "InkMuted", 15))
-	box.add_child(UI.label("The Timber Settlement", "InkTitle", 30))
-	box.add_child(UI.label("The railway stops at the river. Turn the spruce forest into a working depot, grow Riverbend and build the bridge that carries the line onward.", "Ink", 17, true))
+	var box := UI.vbox(5)
+	box.add_child(UI.label("Chapter %d of %d" % [number, sim.data.chapters.size()], "InkMuted", 16))
+	box.add_child(UI.label(current["title"], "InkTitle", 30, true))
+	box.add_child(UI.label(current["complete_text"] if sim.campaign_complete() else current["blurb"], "Ink", 17, true))
 	chapter.add_child(box)
 	add_child(chapter)
+	if number > 1:
+		var research := UI.button("Engineering plans", "", "upgrade")
+		research.pressed.connect(game.open_panel.bind("engineering"))
+		add_child(research)
+	if sim.flags.has("engine"):
+		var engine := UI.button("Locomotive shed", "Primary", "train")
+		engine.pressed.connect(game.open_panel.bind("railway"))
+		add_child(engine)
+	var goal := sim.current_goal()
+	if sim.pending_trial or sim.trial_service:
+		var ride := UI.button("Ride the acceptance run", "Primary", "train")
+		ride.pressed.connect(game._show_goal)
+		add_child(ride)
+	elif not goal.is_empty():
+		section("Current work")
+		add_child(UI.label(goal["title"], "Strong", 19, true))
+		add_child(UI.label(goal["hint"], "MutedLabel", 16, true))
+		if goal.get("focus", "") != "":
+			var show := UI.button("Show me", "", "locate", UI.SMALL_TAP)
+			show.pressed.connect(game._show_goal)
+			add_child(show)
 	var map := Minimap.new(game)
-	map.custom_minimum_size = Vector2(0, 260)
+	map.custom_minimum_size = Vector2(0, 225)
 	add_child(map)
 	add_child(UI.label("Tap the map to look there.", "MutedLabel", 15))
-	_stats = UI.label("", "", 17, true)
+	_stats = UI.label("", "MutedLabel", 16, true)
 	add_child(_stats)
-	section("Goals")
-	for index in sim.data.goals.size():
-		var goal: Dictionary = sim.data.goals[index]
+	section("The railway")
+	for entry: Dictionary in sim.data.chapters:
+		var n: int = entry["number"]
 		var row := UI.hbox(10)
-		var done := index < sim.goal_index
-		var current := index == sim.goal_index
-		if done:
-			row.add_child(UI.icon_image("check", 24, UI.SAGE))
-		elif current:
-			row.add_child(UI.icon_image("goal", 24, UI.BRASS))
-		else:
-			row.add_child(UI.icon_image("lock", 22, Color("#5F7670")))
-		var title := UI.label(goal["title"], "Strong" if current else "", 17, true)
-		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		if done:
-			title.add_theme_color_override("font_color", UI.MUTED)
-		elif not current:
-			title.add_theme_color_override("font_color", Color("#7C918A"))
-		row.add_child(title)
+		var done: bool = n < number or sim.campaign_complete()
+		var active: bool = n == number and not done
+		row.add_child(UI.icon_image("check" if done else ("goal" if active else "lock"), 22, UI.SAGE if done else (UI.BRASS if active else UI.MUTED)))
+		row.add_child(UI.label(entry["title"], "Strong" if active else "", 18, true))
 		add_child(row)
-	var next := UI.panel("Card")
-	var next_box := UI.vbox(2)
-	next_box.add_child(UI.label("Next: The Iron Hills", "Title", 21))
-	next_box.add_child(UI.label("Once the bridge opens, the line runs on to coal, iron and brick. That chapter is still being surveyed.", "MutedLabel", 16, true))
-	next.add_child(next_box)
-	add_child(next)
 
 
 func update() -> void:
-	var minutes := int(sim.time / 60.0)
+	var real_label := "played since update" if game.partial_play_time else "played"
 	var sent := 0
 	for item in sim.delivered_total:
 		sent += sim.delivered_total[item]
-	_stats.text = "Day %d · %d h %02d min played · %s earned · %d goods sent by rail" % [sim.day, minutes / 60, minutes % 60, UI.money(sim.earned_total), sent]
+	_stats.text = "Day %d · %s valley time\n%s %s · %s earned · %d goods sent" % [sim.day, UI.duration(sim.time), UI.duration(game.play_seconds), real_label, UI.money(sim.earned_total), sent]

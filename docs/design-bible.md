@@ -47,4 +47,4 @@ Let activity describe the factory. Running equipment should look different from 
 
 ## Production art
 
-Generate original bitmap concept art and sprites with ImageGen. Start with a reference sheet for scale, facings and palette, then generate or clean up each facing against the same template. Keep source prompts and editable originals in `art/` and runtime outputs in `assets/`. Inspect transparency, shared pivots, sprite scale and readability in Godot. Keep text in the UI so it remains sharp and legible. Save reusable sounds locally and ship them with the game.
+Model buildings, workers, rolling stock and goods in Blender. Use the shared camera, palette and lighting rig in `art/bake/`. Keep editable models in `art/` and runtime exports in `assets/`. Inspect transparency, shared pivots, scale and readability in all four views in Godot. Keep text in the UI so it remains sharp and legible. Generate sound effects with ElevenLabs and ship the audio with the game.

@@ -1,9 +1,9 @@
 extends SceneTree
 ## Screenshots the real main scene after scripted play, for reviewing layout and art.
 ## Run windowed, for example:
-##   godot --path . --resolution 540x960 --script res://tests/ui_shot.gd -- OUT.png MINUTES PANEL
+##   godot --path . --resolution 540x960 --script res://tests/ui_shot.gd -- OUT.png MINUTES PANEL [DEPOT.cfg]
 ## PANEL is one of: title, intro, none, pause, settings, build, production, orders, stock, valley,
-## workers, bridge, facility:TYPE, place:TYPE, lot:INDEX.
+## workers, bridge, facility:TYPE, supply:ITEM, place:TYPE, lot:INDEX.
 
 const Bot = preload("res://scripts/sim/bot.gd")
 
@@ -22,11 +22,16 @@ func _run() -> void:
 	DirAccess.make_dir_recursive_absolute(sandbox)
 	data.directory = sandbox
 	data.load_settings()
+	var resume := args.size() > 3
+	if resume and DirAccess.copy_absolute(args[3], sandbox.path_join("depot.cfg")) != OK:
+		push_error("Cannot open the supplied depot.")
+		quit(1)
+		return
 	change_scene_to_file("res://scenes/main.tscn")
 	await scene_changed
 	var main := current_scene
 	if panel != "title":
-		main.get_node("%NewGame").pressed.emit()
+		main.get_node("%Continue" if resume else "%NewGame").pressed.emit()
 		var game: Control = main.get_node("%GameScreen")
 		if panel != "intro":
 			game._close_modal()
@@ -51,6 +56,8 @@ func _run() -> void:
 					if facility.type == parts[1]:
 						game.inspect_facility(facility.id, true)
 						break
+			"supply":
+				game.open_panel("supply", parts[1])
 			"place":
 				game.begin_place(parts[1])
 			"lot":
@@ -65,6 +72,11 @@ func _run() -> void:
 	for filename in DirAccess.get_files_at(sandbox):
 		DirAccess.remove_absolute(sandbox.path_join(filename))
 	DirAccess.remove_absolute(sandbox)
+	var game: Control = main.get_node("%GameScreen")
+	game.suspended = true
+	game.audio.silence()
+	main.queue_free()
+	await create_timer(0.6).timeout
 	quit()
 
 

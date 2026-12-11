@@ -1,26 +1,41 @@
 extends RefCounted
 ## Loads the packed sprite atlases and sets Sprite2D nodes to named frames.
 
-const MANIFEST := "res://assets/sprites/manifest.json"
+const SPRITES := "res://assets/sprites/"
 const ICON_DIR := "res://assets/icons/items/"
 
 static var _pages: Array[Texture2D] = []
+static var _page_names := PackedStringArray()
 static var _sprites := {}
 static var _icons := {}
 static var _facility_depth := {}
+static var _depth_files := {}
+static var _campaign_names := {}
 static var _facility_meshes := {}
 
 
 static func _ensure() -> void:
 	if not _pages.is_empty():
 		return
-	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(MANIFEST))
-	if not parsed is Dictionary:
-		push_error("The sprite manifest is missing. Run tools/pack_sprites.py.")
-		return
-	for page in parsed["pages"]:
-		_pages.append(load("res://assets/sprites/" + page) as Texture2D)
-	_sprites = parsed["sprites"]
+	for filename in ["manifest.json", "campaign_manifest.json"]:
+		var manifest: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(SPRITES + filename))
+		var first_page := _pages.size()
+		for page in manifest["pages"]:
+			_page_names.append(SPRITES + page)
+			_pages.append(null)
+		for sprite_name in manifest["sprites"]:
+			var frames: Array = manifest["sprites"][sprite_name]
+			for frame: Array in frames:
+				frame[0] = first_page + int(frame[0])
+			_sprites[sprite_name] = frames
+			if filename == "campaign_manifest.json":
+				_campaign_names[sprite_name] = true
+
+
+static func _texture(index: int) -> Texture2D:
+	if _pages[index] == null:
+		_pages[index] = load(_page_names[index]) as Texture2D
+	return _pages[index]
 
 
 static func has(name: String) -> bool:
@@ -41,7 +56,7 @@ static func apply(sprite: Sprite2D, name: String, frame: int = 0) -> void:
 		sprite.texture = null
 		return
 	var entry: Array = frames[posmod(frame, frames.size())]
-	sprite.texture = _pages[int(entry[0])]
+	sprite.texture = _texture(int(entry[0]))
 	sprite.centered = false
 	sprite.region_enabled = true
 	sprite.region_rect = Rect2(entry[1], entry[2], entry[3], entry[4])
@@ -65,8 +80,11 @@ static func apply_load(sprite: Sprite2D, item: String, heading: int) -> void:
 ## Each mesh samples part of the original building at its original screen location.
 ## Its node sits at the ground depth of those walls, roofs or yard furnishings.
 static func facility_layers(name: String, frame: int, body: Sprite2D) -> Array:
-	if _facility_depth.is_empty():
-		_facility_depth = JSON.parse_string(FileAccess.get_file_as_string("res://assets/sprites/facility_depth.json"))
+	var filename := "campaign_depth.json" if _campaign_names.has(name) else "facility_depth.json"
+	if not _depth_files.has(filename):
+		var depth: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(SPRITES + filename))
+		_facility_depth.merge(depth)
+		_depth_files[filename] = true
 	if not _facility_depth.has(name):
 		return []
 	var key := "%s/%d" % [name, frame]
@@ -106,7 +124,7 @@ static func atlas(name: String, frame: int = 0) -> AtlasTexture:
 		return null
 	var entry: Array = frames[posmod(frame, frames.size())]
 	var texture := AtlasTexture.new()
-	texture.atlas = _pages[int(entry[0])]
+	texture.atlas = _texture(int(entry[0]))
 	texture.region = Rect2(entry[1], entry[2], entry[3], entry[4])
 	return texture
 

@@ -36,6 +36,7 @@ const WORKER_NAMES := ["Ada", "Bram", "Cora", "Dag", "Elsie", "Finn", "Greta", "
 
 
 class Facility:
+	var motorized := false
 	var id := 0
 	var type := ""
 	var tile := Vector2i.ZERO
@@ -59,6 +60,9 @@ class Facility:
 	var blocked_for := 0.0
 	var site := 0
 	var produced := 0
+	## Recorded production and direct deliveries, keyed by catalogue IDs.
+	var made_items := {}
+	var contributions := {}
 	var times := []
 	var made := []
 	var trip := 6.0
@@ -105,6 +109,8 @@ class Order:
 	var incoming := 0
 	var reserved := 0
 	var loaded := 0
+	# Lifted off the platform and still in a loader's hands.
+	var loading := 0
 	var progress := 0
 	var filled := 0
 	var site := 0
@@ -126,6 +132,23 @@ var bridge_stage := 0
 var chapter_done := false
 var goal_index := 0
 var flags := {}
+var export_reserve := {}
+var priority_order := ""
+var route_mode := "mixed"
+var branch_cargo := {}
+var branch_last_delivery := {}
+var siding_stock := {}
+var siding_reserved := {}
+var siding_incoming := {}
+var branch_leg := 0
+var branch_clock: float:
+	get: return day_time
+var locomotive_name := "Riverbend No. 1"
+var locomotive_commissioned := false
+var pending_trial := false
+var trial_service := false
+var powered_batches := 0
+var regional_sites := {}
 var lots_built := []
 var stock := {}
 var stock_reserved := {}
@@ -133,6 +156,7 @@ var store_incoming := {}
 var targets := {}
 var facilities := {}
 var workers := []
+var _workers_by_id := {}
 var sites := {}
 var orders := {}
 var next_id := 1
@@ -143,6 +167,7 @@ var reserved := PackedByteArray()
 var tree_growth := PackedFloat32Array()
 var tree_kind := PackedByteArray()
 var tree_taken := {}
+var _saplings := {}
 var solid := PackedByteArray()
 var occupancy := PackedInt32Array()
 var wear := PackedFloat32Array()
@@ -165,8 +190,14 @@ var _available := {}
 var _demand := {}
 var _requests_cache := []
 var _requests_valid := false
+# Rebuilt with open deliveries. A new reservation or finished job expires both lists.
+var _outputs_by_item := {}
+var _facilities_with_output: Array[Facility] = []
+var _store_door := Vector2.ZERO
 var _second := 0.0
 var _rng := RandomNumberGenerator.new()
+var _last_placement := []
+var _last_placement_error := ""
 
 
 # --- Setup ---------------------------------------------------------------------------------
@@ -206,6 +237,7 @@ func _load_world() -> void:
 	terrain = world["terrain"]
 	reserved = world["reserved"]
 	tree_growth = world["tree_growth"]
+	_index_saplings()
 	tree_kind = world["tree_kind"]
 	solid = PackedByteArray()
 	solid.resize(W * H)
@@ -240,6 +272,7 @@ func _block_static() -> void:
 
 
 func _set_rect_solid(rect: Rect2i, value: bool) -> void:
+	_last_placement.clear()
 	for y in range(rect.position.y, rect.end.y):
 		for x in range(rect.position.x, rect.end.x):
 			solid[y * W + x] = 1 if value else 0
@@ -247,8 +280,11 @@ func _set_rect_solid(rect: Rect2i, value: bool) -> void:
 
 
 func _open_bridge() -> void:
+	_last_placement.clear()
 	for x in range(WorldGen.RAILHEAD_X + 1, W):
 		terrain[WorldGen.TRACK_Y * W + x] = WorldGen.TRACK
+		_astar.set_point_solid(Vector2i(x, WorldGen.TRACK_Y), false)
+	_prepare_regional_sites()
 
 
 # --- Geometry ------------------------------------------------------------------------------
@@ -291,7 +327,7 @@ func store() -> Facility:
 
 
 func carry_capacity() -> int:
-	return int(tier_def(store())["carry"])
+	return int(tier_def(store())["carry"]) + (4 if flags.has("tipper") else 0)
 
 
 func walk_speed() -> float:
@@ -353,6 +389,285 @@ func lot_site_pos(lot_index: int) -> Vector2:
 	return Vector2(lot["tile"]) + Vector2(lot["size"] * 0.5, lot["size"] - 0.4)
 
 
+# --- The regional railway and permanent works ----------------------------------------------
+
+func chapter_number() -> int:
+	for number in range(4, 0, -1):
+		if flags.has("chapter%d" % number):
+			return number + 1
+	return 1
+
+
+func campaign_complete() -> bool:
+	return flags.has("engine")
+
+
+func project_stage(chapter: int) -> int:
+	if chapter == 1:
+		return bridge_stage
+	var count := 0
+	for contract: Dictionary in data.contracts:
+		if int(contract.get("chapter", 1)) == chapter and contract["type"] == "project" and flags.has("c:" + contract["id"]):
+			count += 1
+	return count
+
+
+func _first_building(type: String) -> Facility:
+	for facility: Facility in facilities.values():
+		if facility.built and facility.type == type:
+			return facility
+	return null
+
+
+func regional_site(chapter: int) -> Vector2:
+	if chapter == 5:
+		var works := _first_building("engine_works")
+		if works:
+			return access_pos(works)
+	if regional_sites.has(chapter):
+		return regional_sites[chapter]
+	return _preferred_site(chapter)
+
+
+func _preferred_site(chapter: int) -> Vector2:
+	for contract: Dictionary in data.contracts:
+		if contract.get("chapter", 1) == chapter and contract.has("location"):
+			var location: Array = contract["location"]
+			return Vector2(location[0], location[1])
+	return WorldGen.BRIDGE_SITE
+
+
+func _prepare_regional_sites() -> void:
+	for chapter in [2, 3, 4]:
+		if not regional_sites.has(chapter):
+			var preferred := _preferred_site(chapter)
+			# An old depot may already own the preferred lot. Find the nearest free clearing.
+			for radius in 40:
+				for dy in range(-radius, radius + 1):
+					for dx in range(-radius, radius + 1):
+						if maxi(absi(dx), absi(dy)) != radius:
+							continue
+						var candidate := preferred + Vector2(dx, dy)
+						if _free_regional_lot(candidate, chapter):
+							regional_sites[chapter] = candidate
+							break
+					if regional_sites.has(chapter):
+						break
+				if regional_sites.has(chapter):
+					break
+		if regional_sites.has(chapter):
+			var tile := Vector2i(regional_sites[chapter].floor())
+			for y in range(tile.y - 3, tile.y + 1):
+				for x in range(tile.x - 1, tile.x + 2):
+					var index := y * W + x
+					reserved[index] = 1
+					tree_growth[index] = -1.0
+			var raised := project_stage(chapter) > 0
+			if raised:
+				_clear_project_site(chapter, true)
+			else:
+				for site: Site in sites.values():
+					if site.kind == "regional" and int(data.contract_index[site.contract]["chapter"]) == chapter:
+						_clear_project_site(chapter, false)
+						break
+
+
+func _clear_project_site(chapter: int, raised: bool) -> void:
+	if not regional_sites.has(chapter):
+		return
+	var door := Vector2i(regional_sites[chapter].floor())
+	for y in range(maxi(0, door.y - 5), mini(H, door.y + 3)):
+		for x in range(maxi(0, door.x - 3), mini(W, door.x + 4)):
+			var index := y * W + x
+			if occupancy[index] == 0 and not tree_taken.has(index):
+				tree_growth[index] = -1.0
+	if raised:
+		_set_rect_solid(Rect2i(door + Vector2i(-1, -3), Vector2i(3, 2)), true)
+		_refresh_worker_paths()
+
+
+func _free_regional_lot(pos: Vector2, chapter: int) -> bool:
+	var tile := Vector2i(pos.floor())
+	if tile.x < 3 or tile.x >= W - 3 or tile.y < 5 or tile.y >= H - 2:
+		return false
+	if (chapter == 2) != (pos.x > WorldGen.BRIDGE_X1):
+		return false
+	for y in range(tile.y - 3, tile.y + 1):
+		for x in range(tile.x - 1, tile.x + 2):
+			var i := y * W + x
+			if terrain[i] != WorldGen.GRASS or occupancy[i] != 0 or solid[i] != 0:
+				return false
+			if reserved[i] != 0 and not (chapter == 2 and y == WorldGen.TRACK_Y - 1):
+				return false
+	return true
+
+
+func contract_site_pos(contract: Dictionary) -> Vector2:
+	if contract["type"] == "research":
+		var office := _first_building("drawing_office")
+		return access_pos(office) if office else WorldGen.DEPOT_CENTER
+	if contract.has("lot"):
+		return lot_site_pos(int(contract["lot"]))
+	return regional_site(int(contract.get("chapter", 1)))
+
+
+func cmd_set_reserve(item: String, quantity: int) -> void:
+	if data.items.has(item):
+		export_reserve[item] = clampi(quantity, 0, MAX_TARGET)
+
+
+func cmd_set_route(mode: String) -> bool:
+	if not flags.has("siding") or mode not in ["mixed", "ore", "orchard"]:
+		return false
+	route_mode = mode
+	return true
+
+
+func branch_capacity() -> int:
+	var capacity := 24 + (8 if flags.has("tipper") else 0)
+	return capacity * (2 if flags.has("backhaul") else 1)
+
+
+func branch_x() -> float:
+	if branch_leg == 3:
+		return 28.0
+	var east := regional_site(2).x
+	if branch_clock < 31.0:
+		return lerpf(28.0, east, smoothstep(10.0, 31.0, branch_clock))
+	return lerpf(east, 28.0, smoothstep(45.0, 66.0, branch_clock))
+
+
+func _branch_takes(item: String) -> bool:
+	if not flags.has("siding"):
+		return false
+	return item in ["apples", "ore", "coal", "copper_ore"]
+
+
+func _tick_branch() -> void:
+	if branch_leg == 0 and day_time >= 10.0:
+		branch_leg = 1
+		if route_mode != "ore" and _first_building("orchard") != null:
+			var allocation := branch_capacity() if route_mode == "orchard" else branch_capacity() / 2
+			var needed := maxi(allocation - int(siding_stock.get("crates", 0)), 0)
+			var ready := maxi(int(stock.get("crates", 0)) - int(stock_reserved.get("crates", 0)), 0)
+			var empties := mini(needed, ready)
+			if empties > 0:
+				stock["crates"] -= empties
+				branch_cargo["crates"] = empties
+	elif branch_leg == 1 and day_time >= 31.0:
+		branch_leg = 2
+		if branch_cargo.has("crates"):
+			siding_stock["crates"] = siding_stock.get("crates", 0) + branch_cargo["crates"]
+		branch_cargo.clear()
+		# A dedicated manifest fills from the chosen group first. Spare space accepts the other goods.
+		var room := branch_capacity()
+		var manifests := [["apples", "ore", "copper_ore", "coal"]]
+		if route_mode == "ore":
+			manifests = [["ore", "copper_ore", "coal"], ["apples"]]
+		elif route_mode == "orchard":
+			manifests = [["apples"], ["ore", "copper_ore", "coal"]]
+		for manifest: Array in manifests:
+			var loading := true
+			while room > 0 and loading:
+				loading = false
+				for item in manifest:
+					var ready: int = siding_stock.get(item, 0) - siding_reserved.get(item, 0)
+					if room > 0 and ready > 0 and store_room(item) > 0:
+						siding_stock[item] -= 1
+						branch_cargo[item] = branch_cargo.get(item, 0) + 1
+						room -= 1
+						loading = true
+	elif branch_leg == 2 and day_time >= 66.0:
+		branch_leg = 3
+		branch_last_delivery = branch_cargo.duplicate()
+		for item in branch_cargo:
+			stock[item] += branch_cargo[item]
+		branch_cargo.clear()
+
+
+func power_capacity() -> int:
+	if not flags.has("first_current"):
+		return 0
+	return 2 + (4 if flags.has("substation") else 0) + (2 if flags.has("grid") else 0) + (4 if flags.has("feeders") else 0)
+
+
+func power_used() -> int:
+	var count := 0
+	for facility: Facility in facilities.values():
+		if facility.motorized or (facility.site != 0 and sites[facility.site].kind == "retrofit"):
+			count += 1
+	return count
+
+
+func retrofit_error(facility: Facility) -> String:
+	if not facility.built or data.facilities[facility.type]["kind"] != "maker":
+		return "Choose a working production building"
+	if facility.motorized:
+		return "Motor already installed"
+	if facility.site != 0:
+		return "Finish the current construction first"
+	if not flags.has("first_current"):
+		return "Commission the powerhouse first"
+	if power_used() >= power_capacity():
+		return "All motor circuits are in use"
+	return ""
+
+
+func cmd_retrofit(facility_id: int) -> bool:
+	var facility: Facility = facilities.get(facility_id)
+	if facility == null or retrofit_error(facility) != "":
+		return false
+	var site := _add_site("retrofit", access_pos(facility), {"motors": 1}, 24.0)
+	site.ref = facility_id
+	facility.site = site.id
+	return true
+
+
+func cmd_remove_motor(facility_id: int) -> bool:
+	var facility: Facility = facilities.get(facility_id)
+	if facility == null or not facility.motorized or facility.site != 0:
+		return false
+	facility.motorized = false
+	facility.outbuf["motors"] = facility.outbuf.get("motors", 0) + 1
+	_requests_valid = false
+	return true
+
+
+func operating_speed(facility: Facility) -> float:
+	var speed := float(tier_def(facility)["speed"])
+	if facility.motorized:
+		speed *= 2.0 if flags.has("efficient_drives") else 1.6
+	match facility.type:
+		"forge", "rolling_mill":
+			if flags.has("forge_dies"):
+				speed *= 1.35
+		"weaving_shed":
+			if flags.has("flying_shuttle"):
+				speed *= 1.4
+		"furnace":
+			if flags.has("flux"):
+				speed *= 1.35
+		"machine_shop", "boiler_shop", "engine_works":
+			if flags.has("jigs"):
+				speed *= 1.4
+	return speed
+
+
+func cmd_name_locomotive(text: String) -> bool:
+	var clean := text.replace("\n", " ").replace("\r", " ").replace("\t", " ").strip_edges().left(32)
+	if not campaign_complete() or clean.is_empty():
+		return false
+	locomotive_name = clean
+	return true
+
+
+func cmd_commission_locomotive() -> bool:
+	if not campaign_complete() or locomotive_commissioned:
+		return false
+	locomotive_commissioned = true
+	return true
+
+
 # --- Tick ----------------------------------------------------------------------------------
 
 func tick() -> void:
@@ -383,14 +698,21 @@ func _tick_day() -> void:
 	if day_time >= DAY_LENGTH:
 		day_time -= DAY_LENGTH
 		day += 1
+		branch_leg = 0
 		events.append({"type": "day", "day": day})
+	if flags.has("siding"):
+		_tick_branch()
 	match train_phase:
 		Train.AWAY:
 			if day_time >= TRAIN_ARRIVES and train_day != day:
 				train_day = day
 				train_phase = Train.ARRIVING
 				train_t = 0.0
+				trial_service = pending_trial
+				pending_trial = false
 				events.append({"type": "train_coming"})
+				if trial_service:
+					events.append({"type": "trial_arriving"})
 		Train.ARRIVING:
 			train_t += DT
 			if train_t >= TRAIN_APPROACH:
@@ -406,6 +728,11 @@ func _tick_day() -> void:
 			if train_t >= TRAIN_LEAVE:
 				train_phase = Train.AWAY
 				train_t = 0.0
+				if trial_service:
+					trial_service = false
+					flags["engine"] = true
+					_refresh_unlocks()
+					events.append({"type": "regional_chapter_done", "chapter": 5})
 
 
 func seconds_to_train() -> float:
@@ -417,7 +744,7 @@ func seconds_to_train() -> float:
 
 
 func train_capacity() -> int:
-	return wagons * WAGON_CAPACITY
+	return wagons * (WAGON_CAPACITY + (10 if flags.has("train_brakes") else 0) + (20 if locomotive_commissioned else 0))
 
 
 func train_load() -> int:
@@ -468,9 +795,12 @@ func _compute_demand() -> void:
 	_demand.clear()
 	for item in stock:
 		_available[item] = stock[item]
+	for pile in [siding_stock, branch_cargo]:
+		for item in pile:
+			_available[item] = _available.get(item, 0) + pile[item]
 	# Stock still counts toward its target while a hauler takes it to the warehouse.
 	for worker: Worker in workers:
-		if worker.carry_qty > 0 and worker.job.get("kind") == "haul" and worker.job["dst"][0] == "store":
+		if worker.carry_qty > 0 and worker.job.get("kind") == "haul" and worker.job["dst"][0] in ["store", "siding"]:
 			_available[worker.carry_item] = _available.get(worker.carry_item, 0) + worker.carry_qty
 	for facility: Facility in facilities.values():
 		for item in facility.outbuf:
@@ -478,7 +808,7 @@ func _compute_demand() -> void:
 		if facility.built and not facility.paused and facility.recipe != "" and facility.staff_target > 0:
 			var inputs: Dictionary = data.recipes[facility.recipe]["inputs"]
 			for item in inputs:
-				var missing: int = _input_want(facility, item) - facility.inbuf.get(item, 0) - facility.incoming.get(item, 0)
+				var missing: int = _input_want(facility, item) - facility.inbuf.get(item, 0) - facility.incoming.get(item, 0) - _yard_stock(facility, item)
 				if missing > 0:
 					_demand[item] = _demand.get(item, 0) + missing
 	for site: Site in sites.values():
@@ -489,7 +819,7 @@ func _compute_demand() -> void:
 	for contract: Dictionary in data.contracts:
 		var order: Order = orders[contract["id"]]
 		if order.active and contract.has("item"):
-			var missing: int = order_need(contract) - order.staged - order.loaded - order.incoming
+			var missing: int = order_need(contract) - order.staged - order.loaded - order.loading - order.incoming
 			if missing > 0:
 				_demand[contract["item"]] = _demand.get(contract["item"], 0) + missing
 
@@ -511,7 +841,11 @@ func demand(item: String) -> int:
 
 
 func wanted(item: String) -> bool:
-	return _available.get(item, 0) < targets.get(item, 0) + _demand.get(item, 0)
+	var supply: int = _available.get(item, 0)
+	if item == "crates":
+		# Boxes on the orchard side of the bridge are committed to the next crop.
+		supply -= siding_stock.get(item, 0) + branch_cargo.get(item, 0)
+	return supply < targets.get(item, 0) + _demand.get(item, 0)
 
 
 func recipe_unlocked(recipe: String) -> bool:
@@ -528,6 +862,10 @@ func has_flags(required: Array) -> bool:
 func _input_want(facility: Facility, item: String) -> int:
 	var per_cycle: int = data.recipes[facility.recipe]["inputs"][item]
 	return per_cycle * (3 + facility.tier)
+
+
+func _yard_stock(facility: Facility, item: String) -> int:
+	return maxi(int(facility.outbuf.get(item, 0)) - int(facility.reserved.get(item, 0)), 0)
 
 
 func _inputs_obtainable(facility: Facility, recipe: Dictionary) -> bool:
@@ -547,8 +885,12 @@ func _choose_recipe(facility: Facility) -> void:
 		if not facility.enabled.has(recipe_id) or not recipe_unlocked(recipe_id):
 			continue
 		var recipe: Dictionary = data.recipes[recipe_id]
-		var item: String = recipe["outputs"].keys()[0]
-		if not wanted(item):
+		var requested := false
+		for item in recipe["outputs"]:
+			if wanted(item):
+				requested = true
+				break
+		if not requested:
 			continue
 		# If every recipe is short of materials, request inputs for the first one due.
 		if facility.recipe == "":
@@ -589,7 +931,7 @@ func _tick_facility(facility: Facility) -> void:
 	if not facility.built:
 		facility.status = Status.BUILDING
 		return
-	if def["kind"] == "store":
+	if def["kind"] in ["store", "office"]:
 		facility.status = Status.WORKING
 		return
 	if facility.site != 0 and _site_ready(sites[facility.site]):
@@ -629,14 +971,17 @@ func _tick_facility(facility: Facility) -> void:
 			_stat(facility, Stat.WORK)
 		return
 	if facility.progress <= 0.0:
+		var reused := 0
 		for item in recipe["inputs"]:
-			if facility.inbuf.get(item, 0) < recipe["inputs"][item]:
+			var short := maxi(int(recipe["inputs"][item]) - int(facility.inbuf.get(item, 0)), 0)
+			if short > _yard_stock(facility, item):
 				facility.status = Status.WAIT_INPUT
 				facility.wait_item = item
 				facility.blocked_for += DT
 				_stat(facility, Stat.INPUT)
 				return
-		if out_total(facility) >= out_capacity(facility):
+			reused += short
+		if out_total(facility) - reused >= out_capacity(facility):
 			facility.status = Status.OUTPUT_FULL
 			facility.blocked_for += DT
 			_stat(facility, Stat.OUTPUT)
@@ -649,23 +994,37 @@ func _tick_facility(facility: Facility) -> void:
 		return
 	if facility.progress <= 0.0:
 		for item in recipe["inputs"]:
-			facility.inbuf[item] -= recipe["inputs"][item]
+			# Wire can go straight from the draw bench to the winding table. A load
+			# already reserved by a hauler stays in the yard for its destination.
+			var delivered := mini(int(facility.inbuf.get(item, 0)), int(recipe["inputs"][item]))
+			facility.inbuf[item] = int(facility.inbuf.get(item, 0)) - delivered
+			var from_yard: int = recipe["inputs"][item] - delivered
+			if from_yard > 0:
+				facility.outbuf[item] -= from_yard
 			_count(used_ring, item, recipe["inputs"][item])
 		facility.progress = 0.0001
 	facility.status = Status.WORKING
 	facility.blocked_for = 0.0
 	_stat(facility, Stat.WORK)
-	facility.progress += DT * float(tier_def(facility)["speed"]) * present / float(recipe["time"])
+	facility.progress += DT * operating_speed(facility) * present / float(recipe["time"])
 	if facility.progress >= 1.0:
 		facility.progress = 0.0
 		facility.last_completed_recipe = facility.recipe
+		if facility.motorized:
+			powered_batches += 1
 		for item in recipe["outputs"]:
 			_produce(facility, item, recipe["outputs"][item])
+		# Empty shipping containers re-enter the haul network. They keep their original
+		# manufacturing history and do not count as newly produced joinery.
+		for item in recipe.get("returns", {}):
+			facility.outbuf[item] = facility.outbuf.get(item, 0) + recipe["returns"][item]
 
 
 func _produce(facility: Facility, item: String, amount: int) -> void:
 	facility.outbuf[item] = facility.outbuf.get(item, 0) + amount
+	_requests_valid = false
 	facility.produced += amount
+	facility.made_items[item] = facility.made_items.get(item, 0) + amount
 	facility.made[stat_slot] += amount
 	produced_total[item] = produced_total.get(item, 0) + amount
 	_count(made_ring, item, amount)
@@ -753,10 +1112,7 @@ func _nearest_free_worker(pos: Vector2) -> Worker:
 
 
 func worker_by_id(id: int) -> Worker:
-	for worker: Worker in workers:
-		if worker.id == id:
-			return worker
-	return null
+	return _workers_by_id.get(id)
 
 
 # --- Workers -------------------------------------------------------------------------------
@@ -768,6 +1124,7 @@ func _spawn_worker(pos: Vector2) -> Worker:
 	worker.name = WORKER_NAMES[(worker.id * 7 + seed_value) % WORKER_NAMES.size()]
 	worker.pos = pos
 	workers.append(worker)
+	_workers_by_id[worker.id] = worker
 	return worker
 
 
@@ -775,14 +1132,45 @@ func _go(worker: Worker, target: Vector2) -> void:
 	var from := Vector2i(worker.pos.floor()).clamp(Vector2i.ZERO, Vector2i(W - 1, H - 1))
 	var to := Vector2i(target.floor()).clamp(Vector2i.ZERO, Vector2i(W - 1, H - 1))
 	var points := PackedVector2Array()
+	if _astar.is_point_solid(from):
+		from = _nearest_walkable(from)
+		points.append(Vector2(from) + Vector2(0.5, 0.5))
+	if _astar.is_point_solid(to):
+		to = _nearest_walkable(to)
+		target = Vector2(to) + Vector2(0.5, 0.5)
 	if from != to:
 		var cells := _astar.get_point_path(from, to)
+		if cells.is_empty():
+			_abort_job(worker)
+			worker.path = PackedVector2Array()
+			worker.path_i = 0
+			worker.think = 3.0
+			return
 		for i in range(1, cells.size() - 1):
 			points.append(cells[i])
 	points.append(target)
 	worker.path = points
 	worker.path_i = 0
 	worker.at_post = false
+
+
+func _nearest_walkable(tile: Vector2i) -> Vector2i:
+	for radius in range(1, 5):
+		for dy in range(-radius, radius + 1):
+			for dx in range(-radius, radius + 1):
+				var cell := tile + Vector2i(dx, dy)
+				if _astar.is_in_boundsv(cell) and not _astar.is_point_solid(cell):
+					return cell
+	return tile
+
+
+func _refresh_worker_paths() -> void:
+	# A construction crew may enclose a tile that was open when a worker set off.
+	for worker: Worker in workers:
+		for i in range(worker.path_i, worker.path.size()):
+			if _astar.is_point_solid(Vector2i(worker.path[i].floor())):
+				_go(worker, worker.path[-1])
+				break
 
 
 func _advance(worker: Worker) -> void:
@@ -909,6 +1297,8 @@ func _find_tree(facility: Facility, worker: Worker) -> int:
 			if tree_growth[index] < 1.0 or tree_taken.has(index):
 				continue
 			var spot := Vector2(x + 0.5, y + 0.5)
+			if not chapter_done and spot.x > WorldGen.river_center(spot.y):
+				continue
 			var away := spot.distance_to(centre)
 			if away > radius:
 				continue
@@ -962,12 +1352,14 @@ func _tick_job(worker: Worker) -> void:
 					return
 				job["qty"] = taken
 				job["phase"] = 1
+				if job["dst"][0] == "train":
+					orders[job["dst"][1]].loading += taken
 				worker.carry_item = job["item"]
 				worker.carry_qty = taken
 				events.append({"type": "pickup", "pos": worker.pos, "item": job["item"]})
 				_go(worker, _point(job["dst"]))
 			else:
-				_give(job["dst"], job["item"], job["qty"])
+				_give(job["dst"], job["item"], job["qty"], job["src"][1] if job["src"][0] == "out" else 0)
 				events.append({"type": "drop", "pos": worker.pos, "item": job["item"], "dst": job["dst"][0]})
 				worker.carry_item = ""
 				worker.carry_qty = 0
@@ -990,6 +1382,10 @@ func _tick_job(worker: Worker) -> void:
 		"gather":
 			var facility: Facility = facilities.get(job["facility"])
 			var tile: int = job["tile"]
+			if job["phase"] < 2 and tree_growth[tile] < 0.0:
+				# A crew cleared the tree for a new yard while the logger was on the way.
+				_abort_job(worker)
+				return
 			if job["phase"] == 0:
 				job["phase"] = 1
 				worker.timer = 0.0
@@ -1005,6 +1401,7 @@ func _tick_job(worker: Worker) -> void:
 				var speed := 1.0 if facility == null else float(tier_def(facility)["speed"])
 				if worker.timer >= float(data.recipes["logs"]["time"]) / speed:
 					tree_growth[tile] = 0.0
+					_saplings[tile] = true
 					tree_taken.erase(tile)
 					events.append({"type": "tree_fall", "tile": tile, "pos": Vector2(tile % W + 0.5, tile / W + 0.5)})
 					worker.carry_item = "logs"
@@ -1043,6 +1440,9 @@ func _abort_job(worker: Worker) -> void:
 		"haul":
 			if job["phase"] == 0:
 				_reserve(job["src"], job["item"], -job["qty"])
+			elif job["dst"][0] == "train":
+				var order: Order = orders[job["dst"][1]]
+				order.loading = maxi(0, order.loading - int(job["qty"]))
 			_unpromise(job["dst"], job["item"], job["qty"])
 		"gather":
 			tree_taken.erase(job["tile"])
@@ -1061,6 +1461,8 @@ func _abort_job(worker: Worker) -> void:
 
 func _point(endpoint: Array) -> Vector2:
 	match endpoint[0]:
+		"siding":
+			return regional_site(2)
 		"store":
 			return access_pos(store())
 		"out", "in":
@@ -1078,6 +1480,8 @@ func _point(endpoint: Array) -> Vector2:
 
 func _reserve(endpoint: Array, item: String, amount: int) -> void:
 	match endpoint[0]:
+		"siding":
+			siding_reserved[item] = maxi(siding_reserved.get(item, 0) + amount, 0)
 		"store":
 			stock_reserved[item] = maxi(stock_reserved.get(item, 0) + amount, 0)
 		"out":
@@ -1090,6 +1494,8 @@ func _reserve(endpoint: Array, item: String, amount: int) -> void:
 
 func _promise(endpoint: Array, item: String, amount: int) -> void:
 	match endpoint[0]:
+		"siding":
+			siding_incoming[item] = maxi(siding_incoming.get(item, 0) + amount, 0)
 		"store":
 			store_incoming[item] = maxi(store_incoming.get(item, 0) + amount, 0)
 		"in":
@@ -1112,6 +1518,9 @@ func _take(endpoint: Array, item: String, amount: int) -> int:
 	_reserve(endpoint, item, -amount)
 	var taken := 0
 	match endpoint[0]:
+		"siding":
+			taken = mini(amount, siding_stock.get(item, 0))
+			siding_stock[item] = siding_stock.get(item, 0) - taken
 		"store":
 			taken = mini(amount, stock.get(item, 0))
 			stock[item] = stock.get(item, 0) - taken
@@ -1127,9 +1536,12 @@ func _take(endpoint: Array, item: String, amount: int) -> int:
 	return taken
 
 
-func _give(endpoint: Array, item: String, amount: int) -> void:
+func _give(endpoint: Array, item: String, amount: int, producer_id: int = 0) -> void:
 	_unpromise(endpoint, item, amount)
 	match endpoint[0]:
+		"siding":
+			siding_stock[item] = siding_stock.get(item, 0) + amount
+			return
 		"in":
 			var facility: Facility = facilities.get(endpoint[1])
 			if facility != null:
@@ -1139,6 +1551,11 @@ func _give(endpoint: Array, item: String, amount: int) -> void:
 			var site: Site = sites.get(endpoint[1])
 			if site != null:
 				site.delivered[item] = site.delivered.get(item, 0) + amount
+				if site.contract != "" and facilities.has(producer_id):
+					var producer: Facility = facilities[producer_id]
+					var delivery: Dictionary = producer.contributions.get(site.contract, {})
+					delivery[item] = delivery.get(item, 0) + amount
+					producer.contributions[site.contract] = delivery
 				return
 		"stage":
 			var order: Order = orders[endpoint[1]]
@@ -1147,6 +1564,7 @@ func _give(endpoint: Array, item: String, amount: int) -> void:
 				return
 		"train":
 			var order: Order = orders[endpoint[1]]
+			order.loading = maxi(0, order.loading - amount)
 			if train_phase == Train.LOADING:
 				order.loaded += amount
 				events.append({"type": "loaded", "order": order.id, "item": item})
@@ -1157,7 +1575,7 @@ func _give(endpoint: Array, item: String, amount: int) -> void:
 
 
 func store_room(item: String) -> int:
-	return store_capacity() - stock.get(item, 0) - store_incoming.get(item, 0)
+	return store_capacity() - stock.get(item, 0) - store_incoming.get(item, 0) - (branch_cargo.get(item, 0) if branch_leg == 2 else 0)
 
 
 func _site_ready(site: Site) -> bool:
@@ -1172,12 +1590,25 @@ func _requests() -> Array:
 	if _requests_valid:
 		return _requests_cache
 	var list := []
+	_outputs_by_item.clear()
+	_facilities_with_output.clear()
+	_store_door = access_pos(store())
 	for facility: Facility in facilities.values():
+		var has_output := false
+		for item: String in facility.outbuf:
+			if int(facility.outbuf[item]) <= int(facility.reserved.get(item, 0)):
+				continue
+			if not _outputs_by_item.has(item):
+				_outputs_by_item[item] = []
+			_outputs_by_item[item].append(facility)
+			has_output = true
+		if has_output:
+			_facilities_with_output.append(facility)
 		if not facility.built or facility.paused or facility.recipe == "" or facility.staff_target == 0:
 			continue
 		var inputs: Dictionary = data.recipes[facility.recipe]["inputs"]
 		for item in inputs:
-			var have: int = facility.inbuf.get(item, 0) + facility.incoming.get(item, 0)
+			var have: int = facility.inbuf.get(item, 0) + facility.incoming.get(item, 0) + _yard_stock(facility, item)
 			var missing: int = _input_want(facility, item) - have
 			if missing <= 0:
 				continue
@@ -1187,34 +1618,48 @@ func _requests() -> Array:
 				prio += 14.0
 			list.append({"dst": ["in", facility.id], "pos": access_pos(facility), "item": item, "qty": missing, "prio": prio})
 	for site: Site in sites.values():
-		# Work the player asked for outranks everything but loading the freight.
+		# Capital works generally draw materials ahead of routine freight.
 		var prio := 80.0 if site.kind in ["build", "upgrade"] else 78.0
+		# Fit the first motor or prove a prototype promptly even when a civic project
+		# is collecting a much larger batch of the same components.
+		if site.kind == "research":
+			prio = 86.0
+		elif site.kind == "retrofit":
+			prio = 120.0
 		for item in site.needs:
 			var missing: int = site.needs[item] - site.delivered.get(item, 0) - site.incoming.get(item, 0)
 			if missing > 0:
 				list.append({"dst": ["site", site.id], "pos": site.pos, "item": item, "qty": missing, "prio": prio})
 	var room := train_capacity()
 	for order: Order in orders.values():
+		room -= order.loaded + order.loading
 		if order.active:
-			room -= order.staged + order.incoming + order.loaded
+			room -= order.staged + order.incoming
 	var soon := train_phase != Train.AWAY or (train_day != day and day_time > TRAIN_ARRIVES - 40.0)
 	for contract: Dictionary in data.contracts:
 		var order: Order = orders[contract["id"]]
 		if not contract.has("item"):
 			continue
 		if order.active:
-			var missing: int = mini(order_need(contract) - order.staged - order.loaded - order.incoming, room)
+			var missing: int = mini(order_need(contract) - order.staged - order.loaded - order.loading - order.incoming, room)
+			var dispatch_bonus := 27.0 if order.id == priority_order else 0.0
+			if contract["type"] == "standing" and export_reserve.get(contract["item"], 0) > 0:
+				missing = mini(missing, _saleable_stock(contract["item"]))
 			if missing > 0:
-				room -= missing
+				# An idle older customer must not reserve a regional wagon for goods that don't exist.
+				if not chapter_done and priority_order.is_empty():
+					room -= missing
 				list.append({"dst": ["stage", order.id], "pos": stage_pos(order.id), "item": contract["item"],
-					"qty": missing, "prio": 57.0 if soon else 50.0})
+					"qty": missing, "prio": (57.0 if soon else 50.0) + dispatch_bonus})
 			if train_phase == Train.LOADING and order.staged - order.reserved > 0:
 				list.append({"dst": ["train", order.id], "pos": load_pos(order.id), "item": contract["item"],
-					"qty": order.staged - order.reserved, "prio": 90.0, "src": ["stage", order.id], "hurry": true})
+					"qty": order.staged - order.reserved, "prio": 90.0 + dispatch_bonus, "src": ["stage", order.id],
+					"src_pos": stage_pos(order.id), "hurry": true})
 		elif order.staged - order.reserved > 0 and store_room(contract["item"]) > 0:
 			# The order was switched off. Bring its goods back from the platform.
-			list.append({"dst": ["store", 0], "pos": access_pos(store()), "item": contract["item"],
-				"qty": mini(order.staged - order.reserved, store_room(contract["item"])), "prio": 35.0, "src": ["stage", order.id]})
+			list.append({"dst": ["store", 0], "pos": _store_door, "item": contract["item"],
+				"qty": mini(order.staged - order.reserved, store_room(contract["item"])), "prio": 35.0,
+				"src": ["stage", order.id], "src_pos": stage_pos(order.id)})
 	_requests_cache = list
 	_requests_valid = true
 	return list
@@ -1223,16 +1668,31 @@ func _requests() -> Array:
 func _best_source(item: String, dst_pos: Vector2, from: Vector2, skip_facility: int) -> Dictionary:
 	var best := {}
 	var best_cost := INF
+	var east := dst_pos.x > WorldGen.BRIDGE_X1
+	# A new orchard can still receive its construction boxes by road. Once the
+	# packing shed is working, its eastbound empties follow the selected service.
+	var uses_crate_train: bool = east and item == "crates" and skip_facility != 0 and facilities[skip_facility].type == "orchard" and flags.has("siding") and route_mode != "ore"
 	var in_store: int = stock.get(item, 0) - stock_reserved.get(item, 0)
-	if in_store > 0:
-		var pos := access_pos(store())
+	if in_store > 0 and not uses_crate_train:
+		var pos := _store_door
 		best = {"src": ["store", 0], "pos": pos, "avail": in_store}
 		best_cost = from.distance_to(pos) + pos.distance_to(dst_pos)
-	for facility: Facility in facilities.values():
+	var at_siding: int = siding_stock.get(item, 0) - siding_reserved.get(item, 0)
+	if at_siding > 0 and east:
+		var pos := regional_site(2)
+		var cost := from.distance_to(pos) + pos.distance_to(dst_pos)
+		if cost < best_cost:
+			best = {"src": ["siding", 0], "pos": pos, "avail": at_siding}
+			best_cost = cost
+	for facility: Facility in _outputs_by_item.get(item, []):
 		if facility.id == skip_facility:
+			continue
+		if uses_crate_train and facility.tile.x <= WorldGen.BRIDGE_X1:
 			continue
 		var ready: int = facility.outbuf.get(item, 0) - facility.reserved.get(item, 0)
 		if ready <= 0:
+			continue
+		if dst_pos.x < WorldGen.BRIDGE_X0 and facility.tile.x > WorldGen.BRIDGE_X1 and _branch_takes(item):
 			continue
 		var pos := access_pos(facility)
 		var cost := from.distance_to(pos) + pos.distance_to(dst_pos)
@@ -1240,6 +1700,13 @@ func _best_source(item: String, dst_pos: Vector2, from: Vector2, skip_facility: 
 			best_cost = cost
 			best = {"src": ["out", facility.id], "pos": pos, "avail": ready}
 	return best
+
+
+func _saleable_stock(item: String) -> int:
+	var total: int = stock.get(item, 0) - stock_reserved.get(item, 0)
+	for facility: Facility in facilities.values():
+		total += int(facility.outbuf.get(item, 0)) - int(facility.reserved.get(item, 0))
+	return maxi(total - int(export_reserve.get(item, 0)), 0)
 
 
 ## The best job for a worker. `own` limits an operator to errands for their own facility
@@ -1256,7 +1723,7 @@ func _find_job(worker: Worker, own: Facility) -> Dictionary:
 		var source := {}
 		if request.has("src"):
 			var staged: int = orders[request["src"][1]].staged - orders[request["src"][1]].reserved
-			source = {"src": request["src"], "pos": stage_pos(request["src"][1]), "avail": staged}
+			source = {"src": request["src"], "pos": request["src_pos"], "avail": staged}
 		else:
 			source = _best_source(request["item"], request["pos"], worker.pos, dst[1] if dst[0] == "in" else 0)
 		if source.is_empty() or source["avail"] <= 0:
@@ -1278,29 +1745,35 @@ func _find_job(worker: Worker, own: Facility) -> Dictionary:
 				best_score = score
 				best = {"kind": "build", "site": site.id}
 	# With nothing better to do, bring finished goods back to the store.
-	var store_pos := access_pos(store())
-	for facility: Facility in facilities.values():
-		if only_own and facility.id != own.id:
-			continue
+	for facility: Facility in [own] if only_own else _facilities_with_output:
 		var full := out_total(facility) >= out_capacity(facility)
 		for item in facility.outbuf:
 			var ready: int = facility.outbuf[item] - facility.reserved.get(item, 0)
-			var room := store_room(item)
-			if ready <= 0 or room <= 0:
+			if ready <= 0:
+				continue
+			var via_rail := facility.tile.x > WorldGen.BRIDGE_X1 and _branch_takes(item)
+			var room: int
+			if via_rail:
+				room = 2 * branch_capacity() - int(siding_stock.get(item, 0)) - int(siding_incoming.get(item, 0))
+			else:
+				room = store_room(item)
+			if room <= 0:
 				continue
 			var amount := mini(mini(ready, carry), room)
 			var pos := access_pos(facility)
+			var destination := regional_site(2) if via_rail else _store_door
 			var score := 26.0 + (32.0 if full else 0.0) + 6.0 * amount / carry
-			score -= 0.35 * (worker.pos.distance_to(pos) + pos.distance_to(store_pos))
+			score -= 0.35 * (worker.pos.distance_to(pos) + pos.distance_to(destination))
 			if score > best_score:
 				best_score = score
-				best = {"kind": "haul", "item": item, "qty": amount, "src": ["out", facility.id], "dst": ["store", 0], "phase": 0}
+				best = {"kind": "haul", "item": item, "qty": amount, "src": ["out", facility.id], "dst": ["siding" if via_rail else "store", 0], "phase": 0}
 	return best
 
 
 # --- Sites, contracts and goals ------------------------------------------------------------
 
 func _add_site(kind: String, pos: Vector2, needs: Dictionary, labor: float) -> Site:
+	_last_placement.clear()
 	var site := Site.new()
 	site.id = next_id
 	next_id += 1
@@ -1325,15 +1798,31 @@ func _complete_site(site: Site) -> void:
 			for recipe in def.get("recipes", []):
 				if recipe_unlocked(recipe):
 					facility.enabled.append(recipe)
-					break
+					if int(def.get("chapter", 1)) == 1:
+						break
 			# Leave at least one pair of hands free to haul.
-			facility.staff_target = 1 if free_workers() > 1 else 0
+			facility.staff_target = 1 if free_workers() > 1 and max_staff(facility) > 0 else 0
 			events.append({"type": "built", "facility": facility.id, "pos": facility_center(facility)})
 		"upgrade":
 			var facility: Facility = facilities[site.ref]
 			facility.tier += 1
 			facility.site = 0
 			events.append({"type": "upgraded", "facility": facility.id, "pos": facility_center(facility), "tier": facility.tier})
+		"retrofit":
+			var facility: Facility = facilities[site.ref]
+			facility.motorized = true
+			facility.site = 0
+			events.append({"type": "motor_fitted", "facility": facility.id, "pos": facility_center(facility)})
+		"research", "regional":
+			var contract: Dictionary = data.contract_index[site.contract]
+			if site.kind == "regional":
+				_clear_project_site(int(contract["chapter"]), true)
+			housing += int(contract.get("housing", 0))
+			_complete_contract(contract)
+			if contract.get("train_trial", false):
+				pending_trial = true
+			elif contract.has("finish_chapter"):
+				events.append({"type": "regional_chapter_done", "chapter": int(contract["finish_chapter"])})
 		"village":
 			var contract: Dictionary = data.contract_index[site.contract]
 			var lot_index: int = int(contract["lot"])
@@ -1356,6 +1845,8 @@ func _complete_site(site: Site) -> void:
 
 func _complete_contract(contract: Dictionary) -> void:
 	var order: Order = orders[contract["id"]]
+	if priority_order == order.id:
+		priority_order = ""
 	order.done = true
 	order.active = false
 	order.site = 0
@@ -1365,10 +1856,31 @@ func _complete_contract(contract: Dictionary) -> void:
 	if contract.has("wagons"):
 		wagons = mini(wagons + int(contract["wagons"]), MAX_WAGONS)
 	flags["c:" + contract["id"]] = true
+	var new_flags := []
 	for flag in contract.get("grants", []):
+		if not flags.has(flag):
+			new_flags.append(flag)
 		flags[flag] = true
+	_enable_regional_recipes(new_flags)
+	if new_flags.has("siding") and day_time >= 10.0:
+		# The first service departs at the next timetable slot.
+		branch_leg = 3
 	events.append({"type": "contract_done", "id": contract["id"], "reward": reward})
 	_refresh_unlocks()
+
+
+func _enable_regional_recipes(new_flags: Array) -> void:
+	if new_flags.is_empty():
+		return
+	for facility: Facility in facilities.values():
+		for id in data.facilities[facility.type].get("recipes", []):
+			var recipe: Dictionary = data.recipes[id]
+			if int(recipe.get("chapter", 1)) == 1 or facility.enabled.has(id):
+				continue
+			for flag in new_flags:
+				if recipe["requires"].has(flag) and recipe_unlocked(id) and facility.built:
+					facility.enabled.append(id)
+					break
 
 
 func _refresh_unlocks() -> void:
@@ -1399,6 +1911,18 @@ func count_facilities(type: String, min_tier: int = 1) -> int:
 func goal_progress(goal: Dictionary) -> Array:
 	var check: Dictionary = goal["check"]
 	match check["type"]:
+		"any_contract", "all_contracts":
+			var completed := 0
+			for id in check["contracts"]:
+				if orders[id].done:
+					completed += 1
+			if check["type"] == "any_contract":
+				return [mini(1, completed), 1]
+			return [completed, check["contracts"].size()]
+		"commissioned":
+			return [int(locomotive_commissioned), 1]
+		"powered_batches":
+			return [mini(powered_batches, int(check["count"])), int(check["count"])]
 		"facility":
 			return [mini(count_facilities(check["facility"]), 1), 1]
 		"full_orders":
@@ -1441,10 +1965,19 @@ func _check_goals() -> void:
 
 func _grow_trees(seconds: float) -> void:
 	var step := seconds / TREE_REGROW
-	for i in tree_growth.size():
+	for i in _saplings.keys():
 		var growth := tree_growth[i]
-		if growth >= 0.0 and growth < 1.0:
+		if growth >= 0.0:
 			tree_growth[i] = minf(growth + step, 1.0)
+		if growth < 0.0 or tree_growth[i] >= 1.0:
+			_saplings.erase(i)
+
+
+func _index_saplings() -> void:
+	_saplings.clear()
+	for i in tree_growth.size():
+		if tree_growth[i] >= 0.0 and tree_growth[i] < 1.0:
+			_saplings[i] = true
 
 
 # --- Player commands -----------------------------------------------------------------------
@@ -1459,6 +1992,11 @@ func placement_error(type: String, tile: Vector2i, rot: int) -> String:
 	var size: int = def["size"]
 	if tile.x < 0 or tile.y < 0 or tile.x + size > W or tile.y + size > H:
 		return "Outside the valley"
+	var east := tile.x > WorldGen.BRIDGE_X1
+	if tile.x + size * 0.5 > WorldGen.river_center(tile.y + size * 0.5) and not chapter_done:
+		return "Finish the bridge to reach the far bank"
+	if not east and def.get("region", "") == "east":
+		return "Build across the bridge in the Iron Hills"
 	for cell in _footprint(type, tile, rot):
 		var index: int = cell[0].y * W + cell[0].x
 		if terrain[index] == WorldGen.WATER:
@@ -1474,7 +2012,43 @@ func placement_error(type: String, tile: Vector2i, rot: int) -> String:
 	var front := Vector2i((Vector2(tile) + Vector2.ONE * size * 0.5 + rotate_offset(Vector2(0.0, size * 0.5 + 0.5), rot)).floor())
 	if front.x < 0 or front.y < 0 or front.x >= W or front.y >= H or _astar.is_point_solid(front):
 		return "The yard needs open ground in front"
-	return ""
+	var candidate := [type, tile, rot]
+	if _last_placement != candidate:
+		_last_placement = candidate
+		_last_placement_error = _blocked_by_placement(type, tile, rot, front)
+	return _last_placement_error
+
+
+func _blocked_by_placement(type: String, tile: Vector2i, rot: int, front: Vector2i) -> String:
+	var depot := Vector2i(access_pos(store()).floor())
+	var destinations := [front, Vector2i(WorldGen.BRIDGE_SITE.floor())]
+	for facility: Facility in facilities.values():
+		destinations.append(Vector2i(access_pos(facility).floor()))
+	for site: Site in sites.values():
+		destinations.append(Vector2i(site.pos.floor()))
+	for chapter in regional_sites:
+		destinations.append(Vector2i(regional_sites[chapter].floor()))
+	for lot in WorldGen.LOTS.size():
+		destinations.append(Vector2i(lot_site_pos(lot).floor()))
+	# Imported depots can contain a yard isolated by older placement rules. Preserve
+	# access to all yards that are reachable today and always check the proposed yard.
+	var reachable := [front]
+	for dest: Vector2i in destinations:
+		if not reachable.has(dest) and not _astar.is_point_solid(dest) and not _astar.get_id_path(depot, dest).is_empty():
+			reachable.append(dest)
+	var mass := []
+	for cell in _footprint(type, tile, rot):
+		if cell[1]:
+			mass.append(cell[0])
+			_astar.set_point_solid(cell[0], true)
+	var message := ""
+	for dest: Vector2i in reachable:
+		if _astar.is_point_solid(dest) or _astar.get_id_path(depot, dest).is_empty():
+			message = "Leave a path from the warehouse to every yard"
+			break
+	for position: Vector2i in mass:
+		_astar.set_point_solid(position, false)
+	return message
 
 
 func _touches_rock(tile: Vector2i, size: int) -> bool:
@@ -1486,6 +2060,7 @@ func _touches_rock(tile: Vector2i, size: int) -> bool:
 
 
 func _add_facility(type: String, tile: Vector2i, rot: int) -> Facility:
+	_last_placement.clear()
 	var facility := Facility.new()
 	facility.id = next_id
 	next_id += 1
@@ -1519,6 +2094,7 @@ func cmd_place(type: String, tile: Vector2i, rot: int) -> int:
 		return 0
 	money -= int(def["cost"])
 	var facility := _add_facility(type, tile, rot)
+	_refresh_worker_paths()
 	var site := _add_site("build", access_pos(facility), def["materials"], float(def["labor"]))
 	site.ref = facility.id
 	facility.site = site.id
@@ -1553,10 +2129,24 @@ func cmd_upgrade(facility_id: int) -> bool:
 	return true
 
 
+func demolition_error(facility: Facility) -> String:
+	if facility == null or facility.id == warehouse_id:
+		return "The depot warehouse serves the whole valley"
+	if facility.type == "drawing_office":
+		for site: Site in sites.values():
+			if site.kind == "research" and site.pos.is_equal_approx(access_pos(facility)):
+				return "Finish the prototype on these drawing tables first"
+	if facility.type == "engine_works" and not campaign_complete() and facility == _first_building("engine_works"):
+		if project_stage(5) > 0 or orders["p_erecting"].active:
+			return "The first engine is still in the erection bay"
+	return ""
+
+
 func cmd_demolish(facility_id: int) -> bool:
 	var facility: Facility = facilities.get(facility_id)
-	if facility == null or facility.id == warehouse_id:
+	if demolition_error(facility) != "":
 		return false
+	_last_placement.clear()
 	for worker: Worker in workers:
 		var job: Dictionary = worker.job
 		var doomed := [facility.id]
@@ -1579,9 +2169,11 @@ func cmd_demolish(facility_id: int) -> bool:
 			stock[item] = stock.get(item, 0) + site.delivered[item]
 		if site.kind == "build":
 			refund = int(def["cost"])
-		else:
+		elif site.kind == "upgrade":
 			refund += int(def["tiers"][facility.tier]["cost"])
 		sites.erase(site.id)
+	if facility.motorized:
+		stock["motors"] = stock.get("motors", 0) + 1
 	for buffer in [facility.inbuf, facility.outbuf]:
 		for item in buffer:
 			stock[item] = stock.get(item, 0) + buffer[item]
@@ -1663,6 +2255,16 @@ func cmd_add_wagon() -> bool:
 	return true
 
 
+## Give one customer first call on available space at the platform and aboard the freight.
+func cmd_prioritize_order(order_id: String) -> bool:
+	var order: Order = orders.get(order_id)
+	if order == null or not order.active or order.done or not data.contract_index[order_id].has("item"):
+		return false
+	priority_order = "" if priority_order == order_id else order_id
+	_requests_valid = false
+	return true
+
+
 ## Switch a standing or freight order on or off, or begin a local build or project phase.
 func cmd_set_order(order_id: String, active: bool) -> bool:
 	var order: Order = orders.get(order_id)
@@ -1672,17 +2274,33 @@ func cmd_set_order(order_id: String, active: bool) -> bool:
 	order.fresh = false
 	if contract.has("item"):
 		order.active = active
+		if not active and priority_order == order_id:
+			priority_order = ""
 		_requests_valid = false
 		return true
 	if order.active or not active:
+		return false
+	if contract["type"] == "research":
+		if _first_building("drawing_office") == null:
+			return false
+		for pending: Site in sites.values():
+			if pending.kind == "research":
+				return false
+	if int(contract.get("chapter", 1)) == 5 and contract["type"] == "project" and _first_building("engine_works") == null:
 		return false
 	var cost := int(contract.get("cost", 0))
 	if money < cost:
 		return false
 	money -= cost
 	order.active = true
-	var pos := WorldGen.BRIDGE_SITE if contract["type"] == "project" else lot_site_pos(int(contract["lot"]))
-	var site := _add_site("project" if contract["type"] == "project" else "village", pos, contract["needs"], float(contract["labor"]))
+	var kind := "village"
+	if contract["type"] == "project":
+		kind = "regional" if int(contract.get("chapter", 1)) > 1 else "project"
+	elif contract["type"] == "research":
+		kind = "research"
+	if kind == "regional":
+		_clear_project_site(int(contract["chapter"]), false)
+	var site := _add_site(kind, contract_site_pos(contract), contract["needs"], float(contract["labor"]))
 	site.contract = order_id
 	order.site = site.id
 	events.append({"type": "order_started", "id": order_id})
@@ -1711,6 +2329,8 @@ static func _unpack(object: Object, packed: Dictionary) -> void:
 func save_state() -> Dictionary:
 	var state := {"version": SAVE_VERSION}
 	for key in ["seed_value", "time", "day", "day_time", "money", "housing", "wagons", "train_phase", "train_t",
+			"export_reserve", "priority_order", "route_mode", "branch_cargo", "branch_last_delivery", "siding_stock", "branch_leg",
+			"locomotive_name", "locomotive_commissioned", "pending_trial", "trial_service", "regional_sites", "powered_batches",
 			"train_day", "bridge_stage", "chapter_done", "goal_index", "flags", "lots_built", "stock",
 			"targets", "next_id", "warehouse_id", "produced_total", "delivered_total", "made_ring", "used_ring",
 			"full_orders", "earned_total", "last_payout", "stat_slot", "stat_clock", "tree_growth", "tree_kind", "wear"]:
@@ -1728,6 +2348,7 @@ func save_state() -> Dictionary:
 func load_state(state: Dictionary) -> bool:
 	if state.get("version", 0) != SAVE_VERSION or not state.has("facilities"):
 		return false
+	_requests_valid = false
 	seed_value = int(state.get("seed_value", 7))
 	_load_world()
 	for key in state:
@@ -1757,10 +2378,12 @@ func load_state(state: Dictionary) -> bool:
 	if not facilities.has(warehouse_id):
 		return false
 	workers.clear()
+	_workers_by_id.clear()
 	for packed in state["workers"]:
 		var worker := Worker.new()
 		_unpack(worker, packed)
 		workers.append(worker)
+		_workers_by_id[worker.id] = worker
 	sites.clear()
 	for packed in state["sites"]:
 		var site := Site.new()
@@ -1774,18 +2397,30 @@ func load_state(state: Dictionary) -> bool:
 	for packed in state["orders"]:
 		if orders.has(packed.get("id", "")):
 			_unpack(orders[packed["id"]], packed)
+			orders[packed["id"]].loading = 0
 	tree_taken.clear()
 	stock_reserved.clear()
 	store_incoming.clear()
+	siding_reserved.clear()
+	siding_incoming.clear()
 	for worker: Worker in workers:
 		if worker.job.get("kind", "") == "gather":
 			tree_taken[worker.job["tile"]] = true
 		elif worker.job.get("kind", "") == "haul":
+			if worker.job["phase"] == 1 and worker.job["dst"][0] == "train":
+				orders[worker.job["dst"][1]].loading += worker.job["qty"]
+			if worker.job["phase"] == 0 and worker.job["src"][0] == "siding":
+				_reserve(worker.job["src"], worker.job["item"], worker.job["qty"])
+			if worker.job["dst"][0] == "siding":
+				_promise(worker.job["dst"], worker.job["item"], worker.job["qty"])
 			if worker.job["phase"] == 0 and worker.job["src"][0] == "store":
 				stock_reserved[worker.job["item"]] = stock_reserved.get(worker.job["item"], 0) + worker.job["qty"]
 			if worker.job["dst"][0] == "store":
 				store_incoming[worker.job["item"]] = store_incoming.get(worker.job["item"], 0) + worker.job["qty"]
 	_block_static()
+	if chapter_done and not state.has("regional_sites"):
+		_enable_regional_recipes(["chapter1"])
+	_index_saplings()
 	_refresh_unlocks()
 	_compute_demand()
 	events.clear()

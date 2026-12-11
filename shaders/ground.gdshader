@@ -9,6 +9,9 @@ uniform sampler2D water_map : filter_linear, repeat_disable;
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
 uniform float grid = 0.0;
 uniform float map_size = 64.0;
+uniform float regional_chapter = 1.0;
+uniform vec2 market_location = vec2(37.5, 18.5);
+uniform vec2 siding_location = vec2(56.5, 35.4);
 
 const vec3 GRASS_LIGHT = vec3(0.620, 0.690, 0.478);
 const vec3 GRASS_DARK = vec3(0.490, 0.580, 0.380);
@@ -40,6 +43,14 @@ void fragment() {
 	col *= 0.93 + 0.13 * n2;
 	col = mix(col, col * vec3(1.06, 1.08, 1.0), step(0.74, n3) * 0.6);
 	col = mix(col, FOREST_FLOOR * (0.92 + 0.14 * n3), clamp(ter.g * 1.1, 0.0, 1.0) * 0.8);
+
+	// Weathered red earth at the ore siding, and open straw-green meadows around the market.
+	float hill = 1.0 - smoothstep(4.0, 13.5, length((t - siding_location) * vec2(0.78, 0.85)));
+	float meadow = 1.0 - smoothstep(2.0, 12.0, length((t - market_location) * vec2(0.88, 1.12)));
+	col = mix(col, vec3(0.625, 0.532, 0.402) * (0.9 + 0.18*n2),
+		hill * step(1.5, regional_chapter) * (0.40 + 0.18*n1));
+	col = mix(col, vec3(0.698, 0.715, 0.452) * (0.90 + 0.12*n2),
+		meadow * step(2.5, regional_chapter) * (0.30 + 0.28*n1));
 
 	float rock = smoothstep(0.38, 0.62, ter.r + (n2 - 0.5) * 0.35);
 	col = mix(col, ROCK * (0.86 + 0.24 * n3), rock);

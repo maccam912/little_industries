@@ -2,7 +2,17 @@
 
 Build a small manufacturing company at the end of an unfinished railway. As you supply the valley, towns grow, tracks extend and your first workshops become part of a much bigger operation.
 
-This prototype plays the first chapter, **The Timber Settlement**, in about an hour. Turn a spruce valley into a working depot: fell timber, saw boards, make crates, quarry and dress stone, and fill orders that leave on the daily freight. Grow the village of Riverbend so you can hire more workers, upgrade buildings in place, and finish the railway bridge that carries the line on to the next chapter.
+Play five chapters in the same valley. A depot saved in The Timber Settlement continues with its existing buildings, workers and orders. Finishing the bridge opens the Iron Hills and a railway advance helps fund the first mine.
+
+| Chapter | What you build |
+| --- | --- |
+| The Timber Settlement | Grow Riverbend and supply the first railway bridge with stone, timber and sleepers. |
+| The Iron Hills | Work far-bank ore, prove a rail profile and fit out the mine siding and its train. |
+| The Agricultural Plains | Connect the orchard and grain trades, supply two market rounds and hold a valley fair. |
+| The Electric Valley | Build the powerhouse and distribution grid. Fit motors from your own electrical works to the workshops that need them. |
+| The Locomotive Works | Win a mail or mineral charter, assemble a steam locomotive and ride its acceptance run. Name it and commission it for daily freight. |
+
+The first-play pacing target is about fifteen hours. The game records foreground play and accelerated valley time separately. For a depot started before foreground tracking, recorded play time starts with the update.
 
 Every worker in the valley is simulated and drawn doing their actual job: felling trees, carrying loads, pushing carts, sawing and building. The game plays in portrait or landscape.
 
@@ -12,6 +22,8 @@ Every worker in the valley is simulated and drawn doing their actual job: fellin
 - **Build** places buildings. Placement starts on a spot that works, and haulers bring the materials.
 - Tap a building to see what it is doing, why it is waiting, and what to do about it.
 - **Production** names the depot's biggest problem. **Orders** shows the freight, standing orders, Riverbend's homes and the bridge.
+- Tap a component on a project slip to trace it through its recipes, suppliers and current hauls. Set a freight reserve to hold material back for local work, or give a customer first call on the next train.
+- Open **Valley** for engineering plans and branch freight. A drawing office builds one prototype at a time. Return trains bring ore or orchard produce back to the depot and can take empty crates out to the far bank.
 - Drag to move, pinch or scroll to zoom. The turn buttons, or **Q** and **E**, rotate the view a quarter turn.
 - Keyboard: **Space** pauses, **1** to **3** set the speed, **B**, **P**, **O**, **S** and **V** open the panels, **R** turns a building while placing it, **Esc** goes back.
 
@@ -35,13 +47,14 @@ tools/check.sh
 godot --path .
 ```
 
-The check script imports resources, then runs two headless tests. `tests/sim_test.gd` checks that a save resumes exactly and that a scripted player finishes the chapter in 40 to 75 minutes. `tests/smoke.gd` drives the real scenes: title, new game, placing a building, mouse and touch input, every panel, the menu, saving, settings and continuing. Set `GODOT_BIN` if your 4.7.2 executable has a different name or path.
+The check script imports resources and tests save continuity, bridge balance, regional freight, motors, engine commissioning and the campaign catalogue. It drives the game scenes through placement, research, order tracing, freight priority, both phone layouts, saving and continuing. Set `GODOT_BIN` if your 4.7.2 executable has a different name or path.
 
 Other tools:
 
 | Command | Purpose |
 | --- | --- |
 | `godot --headless --path . --script res://tests/balance.gd -- 80` | Play the chapter with the scripted player and print a timeline |
+| `godot --headless --path . --script res://tests/campaign_playthrough.gd -- 3000 - /tmp/valley-playtest expand` | Play from a new depot to the first locomotive, writing resumable chapter saves. Replace `-` with a depot file to start from an existing save. |
 | `godot --path . --resolution 540x960 --script res://tests/ui_shot.gd -- shot.png 12 orders` | Screenshot the game after 12 minutes with a panel open |
 | `tools/bake_art.sh` | Render the sprites in Blender and pack the atlases |
 | `tools/make_icons.py` | Write the interface icons |

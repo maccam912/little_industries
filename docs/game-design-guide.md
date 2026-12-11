@@ -159,8 +159,8 @@ Avoid machine breakdowns, employee micromanagement, mandatory resets, punitive d
 | --- | --- |
 | Raw resources | 15–20 |
 | Facility types | 25–35 |
-| Manufacturable items | 120+ |
-| Campaign length | 40–80 hours |
+| Goods, including raw materials | 60–75 |
+| Campaign length | About 15 hours of first-play time with fast-forward available |
 
 These are design targets and still need playtesting. Adding items and recipes should be largely data-driven. An advanced product such as an industrial pump can draw on different parts of the production network, and generated contracts can exercise that network. Complex products consume simpler ones, keeping the earlier lines useful.
 

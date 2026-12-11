@@ -4,6 +4,7 @@ extends "res://scripts/ui/panel_base.gd"
 var _advice: PanelContainer
 var _crew: Label
 var _rows := {}
+var _industry := 0
 
 
 func signature() -> String:
@@ -27,7 +28,18 @@ func build() -> void:
 		add_child(status_card({"headline": "Running smoothly", "cause": "No building has been held up for long.", "action": "", "tone": Advisor.Tone.GOOD}))
 	_crew = UI.label("", "MutedLabel", 16, true)
 	add_child(_crew)
+	if sim.chapter_number() > 1:
+		var choose := OptionButton.new()
+		choose.custom_minimum_size.y = UI.SMALL_TAP
+		choose.add_item("All industries")
+		for n in sim.chapter_number():
+			choose.add_item(sim.data.chapters[n]["title"])
+		choose.select(_industry)
+		choose.item_selected.connect(_select_industry)
+		add_child(choose)
 	for facility: Sim.Facility in sim.facilities.values():
+		if _industry > 0 and int(sim.data.facilities[facility.type].get("chapter", 1)) != _industry:
+			continue
 		var button := Button.new()
 		button.theme_type_variation = "Flat"
 		button.custom_minimum_size.y = 76
@@ -43,11 +55,10 @@ func build() -> void:
 		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		info.alignment = BoxContainer.ALIGNMENT_CENTER
 		info.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var name_row := UI.hbox(6)
-		name_row.add_child(UI.label(Advisor.facility_name(sim, facility), "Strong", 18))
-		if facility.built:
-			name_row.add_child(UI.label(sim.tier_def(facility)["name"], "MutedLabel", 15))
-		info.add_child(name_row)
+		var heading := UI.label(Advisor.facility_name(sim, facility), "Strong", 18)
+		heading.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		heading.clip_text = true
+		info.add_child(heading)
 		var status := UI.label("", "", 16)
 		status.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		status.clip_text = true
@@ -63,6 +74,11 @@ func build() -> void:
 		button.add_child(row)
 		add_child(button)
 		_rows[facility.id] = {"status": status, "bar": bar, "staff": staff}
+
+
+func _select_industry(index: int) -> void:
+	_industry = index
+	_rebuild()
 
 
 func update() -> void:

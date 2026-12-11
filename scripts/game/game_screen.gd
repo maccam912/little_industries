@@ -18,6 +18,9 @@ const ProductionPanel = preload("res://scripts/ui/production_panel.gd")
 const OrdersPanel = preload("res://scripts/ui/orders_panel.gd")
 const StockPanel = preload("res://scripts/ui/stock_panel.gd")
 const ValleyPanel = preload("res://scripts/ui/valley_panel.gd")
+const EngineeringPanel = preload("res://scripts/ui/engineering_panel.gd")
+const RailwayPanel = preload("res://scripts/ui/railway_panel.gd")
+const SupplyPanel = preload("res://scripts/ui/supply_panel.gd")
 const WorkersPanel = preload("res://scripts/ui/workers_panel.gd")
 const Inspector = preload("res://scripts/ui/inspector.gd")
 
@@ -64,8 +67,15 @@ var _tab_buttons := {}
 var _tab_badges := {}
 var _speed_buttons := []
 var _view_box: Control
+var _whistle: Button
+var _end_ride: Button
 var _speed_box: Control
 var _sheet: PanelContainer
+var _sheet_back: Button
+var _panel_history := []
+var _app_foreground := true
+var play_seconds := 0.0
+var partial_play_time := false
 var _sheet_title: Label
 var _sheet_body: ScrollContainer
 var _sheet_content: Control
@@ -106,6 +116,8 @@ func _ready() -> void:
 
 func start(new_sim: Sim, view: int = 0, camera: Dictionary = {}) -> void:
 	_reset(new_sim)
+	play_seconds = float(camera.get("play_seconds", 0.0))
+	partial_play_time = bool(camera.get("partial_play_time", false))
 	attract = false
 	_world_input.mouse_filter = Control.MOUSE_FILTER_STOP
 	_hud.visible = true
@@ -151,12 +163,20 @@ func _reset(new_sim: Sim) -> void:
 	world.setup(sim)
 
 
+func _notification(what: int) -> void:
+	match what:
+		NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_APPLICATION_RESUMED:
+			_app_foreground = true
+		NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED:
+			_app_foreground = false
+
+
 func set_hud_visible(shown: bool) -> void:
 	_hud.visible = shown and not attract
 
 
 func state() -> Dictionary:
-	return {"sim": sim.save_state(), "view": world.view, "focus": world.focus, "zoom": world.zoom}
+	return {"sim": sim.save_state(), "view": world.view, "focus": world.focus, "zoom": world.zoom, "play_seconds": play_seconds, "partial_play_time": partial_play_time}
 
 
 func set_safe_margins(margins: Vector4) -> void:
@@ -170,6 +190,8 @@ func _process(delta: float) -> void:
 	if sim == null:
 		return
 	var running := not suspended and _modal == null
+	if not suspended and not attract and _app_foreground:
+		play_seconds += minf(delta, 0.25)
 	var speed: float = SPEEDS[speed_index] if running else 0.0
 	world.speed = speed
 	audio.speed = speed
@@ -258,7 +280,10 @@ func handle_back() -> bool:
 		end_place()
 		return true
 	if _sheet.visible:
-		close_panel()
+		if _panel_history.is_empty():
+			close_panel()
+		else:
+			_previous_panel()
 		return true
 	return false
 
@@ -288,7 +313,13 @@ func _toast_event(event: Dictionary) -> void:
 				toast("New order: " + contract["title"], "orders")
 		"train_coming":
 			toast("The freight is coming. Goods on the platform will be loaded.", "train")
+		"trial_arriving":
+			toast("Your locomotive is arriving. Ride along from the goal card or Valley.", "train")
 		"train_left":
+			if sim.trial_service and placing == "" and not (world.following_train and not world.following_branch):
+				world.look_at_tile(WorldView.BRIDGE_CENTRE, 0.9)
+				if _sheet.visible:
+					world.look_at_tile(WorldView.BRIDGE_CENTRE + _focus_offset())
 			if event["total"] > 0:
 				world.float_text(Vector2(28.0, 35.0), "+" + UI.money(event["total"]), UI.BRASS)
 				toast("The freight paid %s" % UI.money(event["total"]), "coin")
@@ -315,7 +346,9 @@ func _toast_event(event: Dictionary) -> void:
 			toast("Bridge: %s finished" % names[clampi(event["stage"], 0, 4)], "bridge")
 			world.float_text(WorldView.BRIDGE_CENTRE, names[clampi(event["stage"], 0, 4)], UI.BRASS)
 		"chapter_done":
-			_show_chapter_complete()
+			_show_chapter_complete(1)
+		"regional_chapter_done":
+			_show_chapter_complete(int(event["chapter"]))
 
 
 func toast(text: String, icon_name: String = "", extra: String = "") -> void:
@@ -378,6 +411,10 @@ func _build_hud() -> void:
 	train_row.add_child(_train_icon)
 	_train_label = UI.label("", "", 18)
 	_train_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_train_label.clip_text = true
+	_train_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_train_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_train_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	train_row.add_child(_train_label)
 	train_button.add_child(train_row)
 	top.add_child(train_button)
@@ -391,9 +428,8 @@ func _build_hud() -> void:
 	_goal_card.add_child(goal)
 	var goal_head := UI.hbox(8)
 	goal_head.add_child(UI.icon_image("goal", 22, Color("#8A5A1E")))
-	_goal_step = UI.label("", "InkMuted", 15)
+	_goal_step = UI.label("", "InkMuted", 15, true)
 	goal_head.add_child(_goal_step)
-	goal_head.add_child(UI.spacer())
 	_goal_progress = UI.label("", "Ink", 16)
 	_goal_progress.add_theme_font_override("font", UI.bold_font())
 	goal_head.add_child(_goal_progress)
@@ -425,6 +461,14 @@ func _build_hud() -> void:
 	right.pressed.connect(_rotate.bind(1))
 	view_row.add_child(left)
 	view_row.add_child(right)
+	_whistle = UI.icon_button("train", "Sound the whistle", "Flat", UI.SMALL_TAP)
+	_whistle.pressed.connect(func(): audio.whistle((sim.locomotive_commissioned or sim.trial_service) and not world.following_branch))
+	_whistle.hide()
+	view_row.add_child(_whistle)
+	_end_ride = UI.icon_button("close", "End train ride", "Flat", UI.SMALL_TAP)
+	_end_ride.pressed.connect(world.stop_follow_train)
+	_end_ride.hide()
+	view_row.add_child(_end_ride)
 	_view_box.add_child(view_row)
 	_hud.add_child(_view_box)
 
@@ -453,7 +497,10 @@ func _build_hud() -> void:
 	_sheet.mouse_filter = Control.MOUSE_FILTER_STOP
 	var sheet_box := UI.vbox(10)
 	var sheet_head := UI.hbox(8)
-	_sheet_title = UI.label("", "Heading", 30)
+	_sheet_back = UI.button("Back", "Flat", "", UI.SMALL_TAP)
+	_sheet_back.pressed.connect(_previous_panel)
+	sheet_head.add_child(_sheet_back)
+	_sheet_title = UI.label("", "Heading", 30, true)
 	_sheet_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sheet_head.add_child(_sheet_title)
 	var close := UI.icon_button("close", "Close", "Flat", UI.SMALL_TAP)
@@ -612,6 +659,9 @@ func _refresh_hud() -> void:
 	if sim == null:
 		return
 	_money_label.text = UI.money(sim.money)
+	_whistle.visible = world.following_train
+	_end_ride.visible = world.following_train
+	_view_box.reset_size()
 	_workers_button.text = "%d/%d" % [sim.workers.size(), sim.housing]
 	match sim.train_phase:
 		Sim.Train.ARRIVING:
@@ -627,11 +677,21 @@ func _refresh_hud() -> void:
 			_train_label.text = "Day %d · freight in %s" % [sim.day, UI.clock(sim.seconds_to_train())]
 			_train_icon.modulate = UI.PAPER
 	var goal := sim.current_goal()
-	if goal.is_empty():
+	_goal_show.text = "Show me"
+	if sim.pending_trial or sim.trial_service:
+		_goal_card.visible = not (_sheet.visible or placing != "") or wide
+		_goal_step.text = "The Locomotive Works"
+		_goal_title.text = "Ride the acceptance run"
+		_goal_hint.text = _trial_status()
+		_goal_progress.text = ""
+		_goal_bar.visible = false
+		_goal_show.text = "Ride along"
+		_goal_show.show()
+	elif goal.is_empty():
 		_goal_card.visible = false
 	else:
 		var progress := sim.goal_progress(goal)
-		_goal_step.text = "Goal %d of %d" % [sim.goal_index + 1, sim.data.goals.size()]
+		_goal_step.text = "Chapter %d · %s" % [sim.chapter_number(), sim.data.chapters[sim.chapter_number() - 1]["title"]]
 		_goal_title.text = goal["title"]
 		_goal_hint.text = goal["hint"]
 		_goal_progress.text = ("%d/%d" % progress) if progress[1] > 1 else (("+" + UI.money(goal["reward"])) if goal["reward"] > 0 else "")
@@ -640,7 +700,7 @@ func _refresh_hud() -> void:
 		_goal_show.visible = goal.get("focus", "") != ""
 	var fresh := 0
 	for order: Sim.Order in sim.orders.values():
-		if order.fresh and order.unlocked and not order.done:
+		if order.fresh and order.unlocked and not order.done and sim.data.contract_index[order.id]["type"] != "research":
 			fresh += 1
 	_set_badge("orders", str(fresh) if fresh > 0 else "")
 	var stalled := 0
@@ -651,6 +711,21 @@ func _refresh_hud() -> void:
 	var focus: String = goal.get("focus", "") if not goal.is_empty() else ""
 	_set_badge("build", "!" if focus == "build" and panel_name != "build" and sim.goal_index <= 1 else "")
 	_layout_goal_card()
+
+
+func _trial_status() -> String:
+	var until_departure: float
+	if sim.trial_service:
+		match sim.train_phase:
+			Sim.Train.ARRIVING: until_departure = Sim.TRAIN_APPROACH - sim.train_t + Sim.TRAIN_DWELL
+			Sim.Train.LOADING: until_departure = Sim.TRAIN_DWELL - sim.train_t
+			Sim.Train.LEAVING: return "The engine is crossing the Riverbend bridge with its first freight."
+	else:
+		var arrival := Sim.TRAIN_ARRIVES - sim.day_time
+		if sim.train_day == sim.day:
+			arrival += Sim.DAY_LENGTH
+		until_departure = maxf(arrival, 0) + Sim.TRAIN_APPROACH + Sim.TRAIN_DWELL
+	return "First freight departs in %s. Join the engine at the depot." % UI.clock(until_departure)
 
 
 func _layout_goal_card() -> void:
@@ -677,6 +752,11 @@ func _pulse_goal() -> void:
 
 
 func _show_goal() -> void:
+	if sim.pending_trial or sim.trial_service:
+		close_panel()
+		world.follow_train()
+		audio.ui("tap")
+		return
 	var goal := sim.current_goal()
 	audio.ui("tap")
 	match goal.get("focus", ""):
@@ -685,9 +765,60 @@ func _show_goal() -> void:
 			if goal["id"] == "quarry":
 				world.look_at_tile(WorldGen.ROCK_CENTER + Vector2(0, -4))
 		"orders":
-			open_panel("orders")
+			var check: Dictionary = goal["check"]
+			var target: String = check.get("contract", "")
+			if check.has("contracts"):
+				target = _goal_order(check["contracts"])
+			open_panel("orders", target)
 		"workers":
 			open_panel("workers")
+		"research":
+			open_panel("engineering")
+		"valley":
+			var contract: Dictionary = sim.data.contract_index.get(goal["check"].get("contract", ""), {})
+			if goal["check"]["type"] == "commissioned":
+				open_panel("railway")
+			elif contract.get("type") == "research":
+				open_panel("engineering", contract["id"])
+			else:
+				open_panel("valley")
+		"production", "stock":
+			var item: String = goal["check"].get("item", "")
+			if sim.data.items.has(item):
+				open_panel("supply", item)
+			else:
+				open_panel(goal["focus"])
+
+
+## Walk a goal's prerequisites to the next order the player can actually take.
+func _goal_order(final_orders: Array) -> String:
+	var pending := final_orders.duplicate()
+	var visited := {}
+	var first := ""
+	while not pending.is_empty():
+		var id: String = pending.pop_front()
+		if visited.has(id) or not sim.data.contract_index.has(id):
+			continue
+		visited[id] = true
+		var order: Sim.Order = sim.orders[id]
+		if order.done:
+			continue
+		if order.active:
+			return id
+		if order.unlocked:
+			if first == "":
+				first = id
+			continue
+		var contract: Dictionary = sim.data.contract_index[id]
+		for flag: String in contract["requires"]:
+			if not sim.flags.has(flag):
+				if flag.begins_with("c:"):
+					pending.append(flag.trim_prefix("c:"))
+				else:
+					for other: Dictionary in sim.data.contracts:
+						if other.get("grants", []).has(flag):
+							pending.append(other["id"])
+	return first
 
 
 func _rotate(step: int) -> void:
@@ -713,9 +844,15 @@ func toggle_panel(name: String, arg: Variant = null) -> void:
 		open_panel(name, arg)
 
 
-func open_panel(name: String, arg: Variant = null) -> void:
+func open_panel(name: String, arg: Variant = null, back: bool = false) -> void:
 	if placing != "":
 		end_place()
+	if not back and (name != panel_name or arg != panel_arg):
+		if _sheet.visible and (name in ["supply", "engineering", "railway"] or (panel_name == "supply" and name == "facility")):
+			_panel_history.append([panel_name, panel_arg, _sheet_body.scroll_vertical])
+		else:
+			_panel_history.clear()
+	_sheet_back.visible = not _panel_history.is_empty()
 	panel_name = name
 	panel_arg = arg
 	var content: Control
@@ -727,7 +864,7 @@ func open_panel(name: String, arg: Variant = null) -> void:
 			content = ProductionPanel.new(self)
 			_sheet_title.text = "Production"
 		"orders":
-			content = OrdersPanel.new(self)
+			content = OrdersPanel.new(self, arg)
 			_sheet_title.text = "Orders"
 			for order: Sim.Order in sim.orders.values():
 				order.fresh = false
@@ -737,6 +874,15 @@ func open_panel(name: String, arg: Variant = null) -> void:
 		"valley":
 			content = ValleyPanel.new(self)
 			_sheet_title.text = "The Valley"
+		"supply":
+			content = SupplyPanel.new(self, arg)
+			_sheet_title.text = sim.data.items[arg]["name"]
+		"engineering":
+			content = EngineeringPanel.new(self, arg)
+			_sheet_title.text = "Engineering plans"
+		"railway":
+			content = RailwayPanel.new(self)
+			_sheet_title.text = "Railway"
 		"workers":
 			content = WorkersPanel.new(self)
 			_sheet_title.text = "Workers"
@@ -778,7 +924,19 @@ func reopen() -> void:
 		_sheet_body.set_deferred("scroll_vertical", scroll)
 
 
+func _previous_panel() -> void:
+	if _panel_history.is_empty():
+		close_panel()
+		return
+	var previous: Array = _panel_history.pop_back()
+	open_panel(previous[0], previous[1], true)
+	if previous[0] == "facility":
+		world.select(previous[1])
+	_sheet_body.set_deferred("scroll_vertical", previous[2])
+
+
 func close_panel() -> void:
+	_panel_history.clear()
 	if _sheet.visible:
 		audio.ui("close")
 	_sheet.visible = false
@@ -826,6 +984,10 @@ func _on_world_tap(tile: Vector2, facility_id: int, lot: int, target: String) ->
 	elif target == "bridge":
 		audio.ui("select")
 		open_panel("bridge")
+	elif target.begins_with("project:"):
+		open_panel("orders", target.trim_prefix("project:"))
+	elif target == "railway":
+		open_panel("railway")
 	elif target == "platform":
 		audio.ui("select")
 		open_panel("orders")
@@ -879,7 +1041,10 @@ func _suggest_spot(type: String) -> Vector2i:
 	var def: Dictionary = sim.data.facilities[type]
 	var size: int = def["size"]
 	var from: Vector2 = world.screen_to_tile(size_to_world_centre())
-	if def.get("needs_rock", false):
+	if def.has("preferred_tile"):
+		var preferred: Array = def["preferred_tile"]
+		from = Vector2(preferred[0], preferred[1])
+	elif def.get("needs_rock", false):
 		from = WorldGen.ROCK_CENTER + Vector2(0, -3)
 	var gather: bool = def.get("kind", "") == "gather"
 	var best := Vector2i(-1, -1)
@@ -1081,26 +1246,40 @@ func show_intro() -> void:
 	_open_modal(box)
 
 
-func _show_chapter_complete() -> void:
-	world.look_at_tile(WorldView.BRIDGE_CENTRE + Vector2(-2, 0), 0.9)
-	await get_tree().create_timer(4.0).timeout
-	if _modal or attract:
+func _show_chapter_complete(number: int) -> void:
+	var depot := sim
+	var chapter: Dictionary = sim.data.chapters[number - 1]
+	close_panel()
+	var tile := WorldView.BRIDGE_CENTRE
+	for contract: Dictionary in sim.data.contracts:
+		if int(contract.get("finish_chapter", 0)) == number:
+			tile = sim.contract_site_pos(contract)
+			break
+	world.look_at_tile(WorldView.BRIDGE_CENTRE if number == sim.data.chapters.size() else tile, 0.9)
+	autosave_requested.emit()
+	await get_tree().create_timer(1.2 if number == sim.data.chapters.size() else 2.0).timeout
+	if _modal or attract or depot != sim:
 		return
-	var box := UI.vbox(12)
-	box.add_child(UI.label("Chapter one complete", "InkMuted", 17))
-	box.add_child(UI.label("The bridge is open", "InkTitle", 40))
-	var minutes := int(sim.time / 60.0)
-	box.add_child(UI.label("The first train has crossed the river. Beyond it lie the Iron Hills, and the valley's next chapter.", "Ink", 19, true))
-	var stats := UI.vbox(4)
-	for line in [["Time", "%d h %02d min" % [minutes / 60, minutes % 60]], ["Earned", UI.money(sim.earned_total)],
+	var box := UI.vbox(10)
+	var last := number == sim.data.chapters.size()
+	box.add_child(UI.label("Campaign complete" if last else "Chapter %d complete" % number, "InkMuted", 17))
+	box.add_child(UI.label(chapter["finale"], "InkTitle", 34, true))
+	box.add_child(UI.label(chapter["complete_text"], "Ink", 17, true))
+	var stats := UI.vbox(3)
+	var clock_label := "Play time since update" if partial_play_time else "Play time"
+	for line in [[clock_label, UI.duration(play_seconds)], ["Valley time", UI.duration(sim.time)], ["Earned", UI.money(sim.earned_total)],
 			["Workers", str(sim.workers.size())], ["Orders filled", str(sim.full_orders)]]:
-		var row := UI.hbox()
-		row.add_child(UI.label(line[0], "InkMuted", 17))
+		var row := UI.hbox(8)
+		row.add_child(UI.label(line[0], "InkMuted", 16))
 		row.add_child(UI.spacer())
-		row.add_child(UI.label(line[1], "Ink", 19))
+		row.add_child(UI.label(line[1], "Ink", 17))
 		stats.add_child(row)
 	box.add_child(stats)
-	var keep := UI.button("Keep building", "Primary")
+	if last:
+		var shed := UI.button("Visit the locomotive shed", "Primary", "train")
+		shed.pressed.connect(func(): _close_modal(); open_panel("railway"))
+		box.add_child(shed)
+	var keep := UI.button("Keep building" if last else "Continue to " + String(sim.data.chapters[number]["title"]), "" if last else "Primary")
 	keep.pressed.connect(_close_modal)
 	box.add_child(keep)
 	_open_modal(box)

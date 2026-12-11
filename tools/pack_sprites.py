@@ -221,13 +221,18 @@ def add_diagonal_cargo(meta, manifest):
 
 
 def main():
+    global RAW
+    campaign = "--campaign" in sys.argv
+    prefix = "campaign_atlas_" if campaign else "atlas_"
+    if campaign:
+        RAW = os.path.join(ROOT, "art", "bake", "out", "campaign")
     with open(os.path.join(RAW, "frames.json")) as handle:
         meta = json.load(handle)
     os.makedirs(OUT, exist_ok=True)
     os.makedirs(ICONS, exist_ok=True)
     frames = []
     for name, info in meta.items():
-        if name.startswith(("icon_", "carry_diagonal_")):
+        if name.startswith("icon_") or (not campaign and name.startswith("carry_diagonal_")):
             continue
         for index in range(info["frames"]):
             scale = SMALL_SCALE if name.startswith(SMALL) else SCALE
@@ -250,7 +255,7 @@ def main():
     names = []
     used = 0
     for number, page in enumerate(shelf.pages):
-        filename = f"atlas_{number}.png"
+        filename = f"{prefix}{number}.png"
         rows = np.nonzero(page[..., 3].max(axis=1) > 0)[0]
         # Trim unused rows at the bottom of a page, keeping a multiple of 64.
         page = page[:min(PAGE, (int(rows.max()) + PAD + 64) // 64 * 64)]
@@ -258,7 +263,7 @@ def main():
         names.append(filename)
         used += int((page[..., 3] > 0).sum())
     for stale in os.listdir(OUT):
-        if stale.startswith("atlas_") and stale.endswith(".png") and stale not in names:
+        if stale.startswith(prefix) and stale.endswith(".png") and stale not in names:
             os.remove(os.path.join(OUT, stale))
             if os.path.exists(os.path.join(OUT, stale + ".import")):
                 os.remove(os.path.join(OUT, stale + ".import"))
@@ -269,8 +274,10 @@ def main():
         "pages": names,
         "sprites": sprites,
     }
-    add_diagonal_cargo(meta, manifest)
-    with open(os.path.join(OUT, "manifest.json"), "w") as handle:
+    if not campaign:
+        add_diagonal_cargo(meta, manifest)
+    manifest_name = "campaign_manifest.json" if campaign else "manifest.json"
+    with open(os.path.join(OUT, manifest_name), "w") as handle:
         json.dump(manifest, handle, separators=(",", ":"), sort_keys=True)
 
     for name in meta:

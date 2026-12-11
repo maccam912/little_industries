@@ -4,6 +4,7 @@ extends RefCounted
 ## reinvest when there is money to spare.
 
 const Sim = preload("res://scripts/sim/sim.gd")
+const Advisor = preload("res://scripts/sim/advisor.gd")
 
 const ANCHORS := {
 	"forestry": [Vector2i(25, 21), Vector2i(31, 21), Vector2i(17, 25), Vector2i(36, 21)],
@@ -19,6 +20,9 @@ var sim: Sim
 var notes := []
 var hauler_share := 0.3
 var quiet := false
+var expand_busy_lines := false
+## Optionally play the works with a single customer charter.
+var preferred_charter := ""
 ## Seconds the player takes between decisions.
 var reaction := 4.0
 var _clock := 0.0
@@ -38,7 +42,12 @@ func step() -> void:
 	_reaction -= 1.0
 	if _reaction > 0.0:
 		return
-	if _orders() or _recipes() or _hire() or _build() or _upgrade() or _wagons():
+	var acted := false
+	if sim.chapter_done:
+		acted = _orders() or _dispatch() or _recipes() or _motor() or _build() or _hire() or _upgrade() or _wagons()
+	else:
+		acted = _orders() or _recipes() or _hire() or _build() or _upgrade() or _wagons()
+	if acted:
 		_reaction = reaction
 	_staff()
 
@@ -67,17 +76,25 @@ func _wanted_count(type: String) -> int:
 			return 2 if sim.count_facilities("workshop") > 0 else 1
 		"sawmill":
 			return 2 if sim.flags.has("framing") else 1
+	if expand_busy_lines and sim.chapter_done and sim.money > 6000 and sim.free_workers() >= 4:
+		for facility: Sim.Facility in sim.facilities.values():
+			if facility.type == type and facility.tier >= 2 and facility.built and Advisor.utilisation(facility) > 0.82:
+				return 2
 	return 1
 
 
 func _build() -> bool:
-	for type in ["forestry", "sawmill", "workshop", "quarry", "stoneyard", "framing"]:
+	for type in sim.data.facilities:
+		if not sim.data.facilities[type].get("buildable", false):
+			continue
 		if _count(type) >= _wanted_count(type):
 			continue
 		var def: Dictionary = sim.data.facilities[type]
 		if sim.money < int(def["cost"]) + 30:
 			return false
-		var spot := _find_spot(type, ANCHORS[type][mini(_count(type), ANCHORS[type].size() - 1)])
+		var preferred: Array = def.get("preferred_tile", [26, 22])
+		var anchors: Array = ANCHORS.get(type, [Vector2i(preferred[0], preferred[1])])
+		var spot := _find_spot(type, anchors[mini(_count(type), anchors.size() - 1)])
 		if spot.x < 0:
 			continue
 		if sim.cmd_place(type, spot, 0) != 0:
@@ -87,7 +104,7 @@ func _build() -> bool:
 
 
 func _find_spot(type: String, anchor: Vector2i) -> Vector2i:
-	for radius in 9:
+	for radius in (maxi(Sim.W, Sim.H) if sim.chapter_done else 9):
 		for dy in range(-radius, radius + 1):
 			for dx in range(-radius, radius + 1):
 				if maxi(absi(dx), absi(dy)) != radius:
@@ -103,6 +120,10 @@ func _orders() -> bool:
 		var order: Sim.Order = sim.orders[contract["id"]]
 		if not order.unlocked or order.done or order.active:
 			continue
+		if preferred_charter != "":
+			var other := "x_mail_" if preferred_charter == "mineral" else "x_mineral_"
+			if order.id.begins_with(other):
+				continue
 		if contract["type"] == "standing" or sim.money < int(contract.get("cost", 0)):
 			continue
 		if sim.cmd_set_order(order.id, true):
@@ -121,6 +142,26 @@ func _recipes() -> bool:
 				sim.cmd_set_recipe(facility.id, recipe, true)
 				changed = true
 	return changed
+
+
+func _dispatch() -> bool:
+	if not sim.priority_order.is_empty():
+		return false
+	for contract: Dictionary in sim.data.contracts:
+		var order: Sim.Order = sim.orders[contract["id"]]
+		if order.active and contract["type"] == "special" and contract.has("item") and sim.available(contract["item"]) > 0:
+			return sim.cmd_prioritize_order(order.id)
+	return false
+
+
+func _motor() -> bool:
+	if not sim.flags.has("first_current") or sim.power_used() >= sim.power_capacity():
+		return false
+	for type in ["sawmill", "furnace", "wireworks", "machine_shop", "electrical_works", "rolling_mill", "forge", "press"]:
+		for facility: Sim.Facility in sim.facilities.values():
+			if facility.type == type and sim.cmd_retrofit(facility.id):
+				return true
+	return false
 
 
 func _min_haulers() -> int:
@@ -161,8 +202,11 @@ func _hire() -> bool:
 
 
 func _upgrade() -> bool:
+	var types: Array = sim.data.facilities.keys() if sim.chapter_done else UPGRADE_ORDER
 	for tier in [1, 2]:
-		for type in UPGRADE_ORDER:
+		for type in types:
+			if sim.data.facilities[type]["tiers"].size() <= tier:
+				continue
 			for facility: Sim.Facility in sim.facilities.values():
 				if facility.type != type or facility.tier != tier or sim.upgrade_error(facility) != "":
 					continue

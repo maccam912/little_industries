@@ -35,6 +35,8 @@ func load_depot() -> Dictionary:
 	var zoom: Variant = config.get_value("depot", "zoom", 1.0)
 	return {
 		"sim": state,
+		"play_seconds": config.get_value("depot", "play_seconds", 0.0),
+		"partial_play_time": config.get_value("depot", "partial_play_time", not config.has_section_key("depot", "play_seconds")),
 		"view": view,
 		"focus": focus if focus is Vector2 else Vector2(29, 31),
 		"zoom": float(zoom) if (zoom is float or zoom is int) and is_finite(float(zoom)) else 1.0,
@@ -48,6 +50,8 @@ func save_depot(state: Dictionary) -> Error:
 	config.set_value("depot", "focus", state.get("focus", Vector2(29, 31)))
 	config.set_value("depot", "zoom", float(state.get("zoom", 1.0)))
 	config.set_value("depot", "sim", state["sim"])
+	config.set_value("depot", "play_seconds", state.get("play_seconds", 0.0))
+	config.set_value("depot", "partial_play_time", state.get("partial_play_time", false))
 	return _write_config(config, DEPOT_FILE)
 
 

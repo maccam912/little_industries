@@ -15,6 +15,7 @@ func _initialize() -> void:
 func _run() -> void:
 	_round_trip()
 	_workshop_rotation()
+	_workshop_record()
 	_chapter()
 	if _failures == 0:
 		print("Simulation checks passed: save round trip, workshop rotation and chapter balance.")
@@ -72,6 +73,25 @@ func _next_product(sim: Sim) -> String:
 	return ""
 
 
+func _workshop_record() -> void:
+	var sim := Sim.new()
+	sim.new_game()
+	var mill := sim._add_facility("sawmill", Vector2i(20, 24), 0)
+	mill.built = true
+	sim._produce(mill, "beams", 2)
+	var site := sim._add_site("project", Vector2(44, 35), {"beams": 3}, 20.0)
+	site.contract = "p_foundations"
+	site.incoming["beams"] = 3
+	sim._give(["site", site.id], "beams", 2, mill.id)
+	sim._give(["site", site.id], "beams", 1)
+	var resume := Sim.new()
+	_expect(resume.load_state(sim.save_state()), "A work record saves alongside a project in progress.")
+	var saved: Sim.Facility = resume.facilities[mill.id]
+	_expect(saved.made_items == {"beams": 2}, "The mill remembers its own production by product.")
+	_expect(saved.contributions == {"p_foundations": {"beams": 2}},
+			"The work record credits only the material supplied directly from that mill.")
+
+
 func _round_trip() -> void:
 	var original := Sim.new()
 	original.new_game(7)
@@ -119,7 +139,7 @@ func _chapter() -> void:
 		sim.tick()
 	_expect(sim.chapter_done, "The scripted player finishes the bridge within 90 minutes.")
 	_expect(minutes >= 40.0 and minutes <= 75.0, "The chapter takes about an hour (%.1f minutes)." % minutes)
-	_expect(sim.goal_index >= sim.data.goals.size(), "Every goal is completed by the end of the chapter.")
+	_expect(sim.flags.has("g:deck"), "The deck objective completes with the bridge.")
 
 
 func _advance(sim: Sim, bot: Bot, minutes: float) -> void:

@@ -1,0 +1,918 @@
+{
+	"number": 5,
+	"title": "The Locomotive Works",
+	"blurb": "Build a locomotive in your own assembly bay. Cast the wheels, rivet the boiler and fit a timber cab from the original mill.",
+	"finale": "A locomotive made in Riverbend",
+	"complete_text": "Your locomotive steams over the bridge that started the valley. Give it a name and put it to work on the daily freight.",
+	"items": {
+		"bearings": {
+			"name": "Axle bearings",
+			"one": "bearing",
+			"value": 65,
+			"target": 3,
+			"blurb": "Turned bearing blocks keep the axles running freely."
+		},
+		"wheelsets": {
+			"name": "Wheelsets",
+			"one": "wheelset",
+			"value": 155,
+			"target": 2,
+			"blurb": "Two flanged wheels pressed onto a true axle."
+		},
+		"rods": {
+			"name": "Driving rods",
+			"one": "rod",
+			"value": 90,
+			"target": 2,
+			"blurb": "Precisely bored rods link the driving wheels."
+		},
+		"steel_gears": {
+			"name": "Steel gears",
+			"one": "gear",
+			"value": 70,
+			"target": 3,
+			"blurb": "Cut gears for controls, brakes and hoists."
+		},
+		"tubes": {
+			"name": "Boiler tubes",
+			"one": "tube",
+			"value": 52,
+			"target": 3,
+			"blurb": "Drawn copper tubes pass hot gases through the boiler water."
+		},
+		"rivets": {
+			"name": "Steel rivets",
+			"one": "rivet",
+			"value": 22,
+			"target": 4,
+			"blurb": "Hot rivets secure plate joints and cladding."
+		},
+		"boiler": {
+			"name": "Boiler sections",
+			"one": "section",
+			"value": 205,
+			"target": 1,
+			"blurb": "Pressure-tested boiler rings rolled and riveted in the boiler shop."
+		},
+		"chassis": {
+			"name": "Frame sections",
+			"one": "section",
+			"value": 190,
+			"target": 1,
+			"blurb": "Heavy girders squared and joined for the locomotive underframe."
+		},
+		"controls": {
+			"name": "Cab controls",
+			"one": "set",
+			"value": 115,
+			"target": 1,
+			"blurb": "A working regulator, gauges and reversing gear."
+		},
+		"cab": {
+			"name": "Cab joinery",
+			"one": "set",
+			"value": 105,
+			"target": 1,
+			"blurb": "Timber-lined panels, glazing and seats for the engine crew."
+		},
+		"brakes": {
+			"name": "Air brakes",
+			"one": "set",
+			"value": 98,
+			"target": 2,
+			"blurb": "A pump-operated brake rig for the locomotive and its freight."
+		},
+		"cladding": {
+			"name": "Boiler cladding",
+			"one": "panel",
+			"value": 62,
+			"target": 2,
+			"blurb": "Insulated sheets protect the crew and hold the heat in."
+		},
+		"couplers": {
+			"name": "Draw couplers",
+			"one": "coupler",
+			"value": 79,
+			"target": 2,
+			"blurb": "Steel hooks and drawgear for the freight behind the engine."
+		}
+	},
+	"recipes": {
+		"bearings": {
+			"name": "Turn bearings",
+			"inputs": {
+				"steel": 2,
+				"copper": 1
+			},
+			"outputs": {
+				"bearings": 2
+			},
+			"time": 38,
+			"requires": [
+				"chapter4"
+			]
+		},
+		"wheelsets": {
+			"name": "Press wheelsets",
+			"inputs": {
+				"wheels": 2,
+				"axles": 1,
+				"bearings": 2
+			},
+			"outputs": {
+				"wheelsets": 1
+			},
+			"time": 49,
+			"requires": [
+				"chapter4"
+			]
+		},
+		"rods": {
+			"name": "Bore driving rods",
+			"inputs": {
+				"steel": 3,
+				"bearings": 1
+			},
+			"outputs": {
+				"rods": 2
+			},
+			"time": 43,
+			"requires": [
+				"chapter4"
+			]
+		},
+		"steel_gears": {
+			"name": "Cut steel gears",
+			"inputs": {
+				"steel": 2,
+				"tools": 1
+			},
+			"outputs": {
+				"steel_gears": 3
+			},
+			"time": 38,
+			"requires": [
+				"chapter4"
+			]
+		},
+		"tubes": {
+			"name": "Draw boiler tubes",
+			"inputs": {
+				"copper": 3,
+				"coal": 1
+			},
+			"outputs": {
+				"tubes": 4
+			},
+			"time": 32,
+			"requires": [
+				"chapter4"
+			]
+		},
+		"rivets": {
+			"name": "Head steel rivets",
+			"inputs": {
+				"steel": 1
+			},
+			"outputs": {
+				"rivets": 7
+			},
+			"time": 20,
+			"requires": [
+				"chapter4"
+			]
+		},
+		"boiler": {
+			"name": "Rivet boiler sections",
+			"inputs": {
+				"plates": 4,
+				"tubes": 4,
+				"rivets": 7
+			},
+			"outputs": {
+				"boiler": 1
+			},
+			"time": 60,
+			"requires": [
+				"chapter4"
+			]
+		},
+		"cladding": {
+			"name": "Form boiler cladding",
+			"inputs": {
+				"plates": 2,
+				"canvas": 1,
+				"rivets": 2
+			},
+			"outputs": {
+				"cladding": 3
+			},
+			"time": 35,
+			"requires": [
+				"chapter4"
+			]
+		},
+		"chassis": {
+			"name": "Assemble frame sections",
+			"inputs": {
+				"steel_beams": 3,
+				"plates": 2,
+				"rivets": 6
+			},
+			"outputs": {
+				"chassis": 1
+			},
+			"time": 54,
+			"requires": [
+				"chapter4"
+			]
+		},
+		"controls": {
+			"name": "Assemble cab controls",
+			"inputs": {
+				"steel_gears": 2,
+				"glass": 1,
+				"wire": 2
+			},
+			"outputs": {
+				"controls": 2
+			},
+			"time": 43,
+			"requires": [
+				"chapter4"
+			]
+		},
+		"cab": {
+			"name": "Join the cab panels",
+			"inputs": {
+				"boards": 8,
+				"glass": 3,
+				"canvas": 2
+			},
+			"outputs": {
+				"cab": 2
+			},
+			"time": 39,
+			"requires": [
+				"chapter4"
+			]
+		},
+		"brakes": {
+			"name": "Rig air brakes",
+			"inputs": {
+				"pumps": 1,
+				"rods": 2,
+				"tubes": 2
+			},
+			"outputs": {
+				"brakes": 2
+			},
+			"time": 44,
+			"requires": [
+				"chapter4"
+			]
+		},
+		"couplers": {
+			"name": "Forge draw couplers",
+			"inputs": {
+				"steel": 3,
+				"fasteners": 3
+			},
+			"outputs": {
+				"couplers": 2
+			},
+			"time": 34,
+			"requires": [
+				"chapter4"
+			]
+		}
+	},
+	"facilities": {
+		"boiler_shop": {
+			"name": "Boiler shop",
+			"blurb": "Roll plate into rings. Workers rivet tube plates and pressure-test each boiler section.",
+			"preferred_tile": [
+				17,
+				47
+			],
+			"cost": 15800,
+			"materials": {
+				"steel_beams": 12,
+				"bricks": 34,
+				"pumps": 2
+			},
+			"recipes": [
+				"boiler",
+				"cladding"
+			],
+			"requires": [
+				"chapter4"
+			],
+			"tiers": [
+				{
+					"name": "Riveting shed",
+					"staff": 2,
+					"speed": 1,
+					"buffer": 20,
+					"effect": "Two operators work independently on each batch."
+				},
+				{
+					"name": "Hydraulic riveters",
+					"staff": 2,
+					"speed": 1.65,
+					"buffer": 34,
+					"effect": "Improved tooling works 65% faster and holds more finished stock.",
+					"cost": 12500,
+					"labor": 38,
+					"materials": {
+						"pumps": 3,
+						"plates": 14,
+						"rivets": 30
+					}
+				},
+				{
+					"name": "Pressure-test shop",
+					"staff": 3,
+					"speed": 2.4,
+					"buffer": 50,
+					"effect": "Heavy equipment works at 2.4× speed and makes room for a third operator.",
+					"cost": 26000,
+					"labor": 50,
+					"materials": {
+						"motors": 3,
+						"glass": 8,
+						"pumps": 5,
+						"tubes": 16
+					}
+				}
+			]
+		},
+		"engine_works": {
+			"name": "Locomotive works",
+			"blurb": "The erection bay is where the finished engine takes shape. Inspect its stages in Orders.",
+			"preferred_tile": [
+				23,
+				49
+			],
+			"cost": 24000,
+			"materials": {
+				"trusses": 8,
+				"steel_beams": 14,
+				"motors": 3
+			},
+			"recipes": [
+				"chassis",
+				"controls",
+				"brakes"
+			],
+			"requires": [
+				"chapter4"
+			],
+			"tiers": [
+				{
+					"name": "Erecting shop",
+					"staff": 2,
+					"speed": 1,
+					"buffer": 20,
+					"effect": "Two operators work independently on each batch."
+				},
+				{
+					"name": "Traveling gantry",
+					"staff": 2,
+					"speed": 1.65,
+					"buffer": 34,
+					"effect": "Improved tooling works 65% faster and holds more finished stock.",
+					"cost": 18500,
+					"labor": 38,
+					"materials": {
+						"steel_beams": 12,
+						"motors": 3,
+						"bearings": 8
+					}
+				},
+				{
+					"name": "Heavy erection bay",
+					"staff": 3,
+					"speed": 2.4,
+					"buffer": 50,
+					"effect": "Heavy equipment works at 2.4× speed and makes room for a third operator.",
+					"cost": 36000,
+					"labor": 50,
+					"materials": {
+						"motors": 5,
+						"rods": 12,
+						"steel_gears": 10,
+						"wheelsets": 2
+					}
+				}
+			]
+		}
+	},
+	"add_recipes": {
+		"machine_shop": [
+			"bearings",
+			"wheelsets",
+			"rods",
+			"steel_gears"
+		],
+		"wireworks": [
+			"tubes"
+		],
+		"forge": [
+			"rivets",
+			"couplers"
+		],
+		"framing": [
+			"cab"
+		]
+	},
+	"contracts": [
+		{
+			"id": "p_erecting",
+			"type": "project",
+			"phase": 0,
+			"title": "Lay the erection bed",
+			"client": "Valley Railway",
+			"blurb": "Pour the erection bed and the two inspection pits. Stand the timber roof trusses, fit the travelling crane and run power to its hoist.",
+			"needs": {
+				"concrete": 150,
+				"steel_beams": 46,
+				"motors": 4,
+				"trusses": 16
+			},
+			"labor": 160,
+			"reward": 8200,
+			"requires": [
+				"chapter4"
+			],
+			"grants": [],
+			"housing": 6,
+			"location": [
+				24.5,
+				52.4
+			],
+			"cost": 42000
+		},
+		{
+			"id": "p_frames",
+			"type": "project",
+			"phase": 1,
+			"title": "Join the locomotive frames",
+			"client": "Riverbend Locomotive Works",
+			"blurb": "Set the paired side frames on the bed, bolt in the stretchers and fit the drawgear at each end.",
+			"needs": {
+				"chassis": 6,
+				"couplers": 2,
+				"bearings": 8,
+				"rivets": 96
+			},
+			"labor": 190,
+			"reward": 9000,
+			"requires": [
+				"c:p_erecting",
+				"works_charter"
+			],
+			"grants": [],
+			"housing": 4,
+			"location": [
+				24.5,
+				52.4
+			],
+			"cost": 18500
+		},
+		{
+			"id": "p_drivers",
+			"type": "project",
+			"phase": 2,
+			"title": "Fit the driving wheels",
+			"client": "Riverbend Locomotive Works",
+			"blurb": "Bring three matched wheelsets from the machine shop. The gang quarters the driving wheels and pins the rods on both sides.",
+			"needs": {
+				"wheelsets": 3,
+				"rods": 6,
+				"steel_gears": 4,
+				"bearings": 8
+			},
+			"labor": 205,
+			"reward": 9600,
+			"requires": [
+				"c:p_frames"
+			],
+			"grants": [],
+			"housing": 3,
+			"location": [
+				24.5,
+				52.4
+			]
+		},
+		{
+			"id": "p_boiler",
+			"type": "project",
+			"phase": 3,
+			"title": "Rivet and raise the boiler",
+			"client": "Riverbend Locomotive Works",
+			"blurb": "Rivet the four barrel sections, fit the tube bank and test the feed pumps. The crane lifts the finished boiler onto its frame.",
+			"needs": {
+				"boiler": 4,
+				"tubes": 84,
+				"pumps": 2,
+				"cladding": 18
+			},
+			"labor": 220,
+			"reward": 10400,
+			"requires": [
+				"c:p_drivers"
+			],
+			"grants": [],
+			"housing": 3,
+			"location": [
+				24.5,
+				52.4
+			]
+		},
+		{
+			"id": "p_cab",
+			"type": "project",
+			"phase": 4,
+			"title": "Fit out the cab",
+			"client": "Riverbend Locomotive Works",
+			"blurb": "Glaze the cab panels from the framing yard. Fit the regulator, brake rig and lamps, then hang the driver’s seat.",
+			"needs": {
+				"cab": 6,
+				"controls": 1,
+				"brakes": 2,
+				"lamps": 3
+			},
+			"labor": 175,
+			"reward": 10800,
+			"requires": [
+				"c:p_boiler"
+			],
+			"grants": [],
+			"housing": 3,
+			"location": [
+				24.5,
+				52.4
+			]
+		},
+		{
+			"id": "p_trials",
+			"type": "project",
+			"phase": 5,
+			"title": "Open the passing loop and run trials",
+			"client": "Valley Railway",
+			"blurb": "Lay the last stretch of the passing loop and ballast it with stone from the old quarry. The railway supplies a loaded test train for the run across the bridge.",
+			"needs": {
+				"coal": 48,
+				"stone": 100,
+				"rails": 64,
+				"sleepers": 128,
+				"fasteners": 192
+			},
+			"labor": 230,
+			"reward": 14000,
+			"requires": [
+				"c:p_cab"
+			],
+			"grants": [],
+			"finish_chapter": 5,
+			"location": [
+				24.5,
+				52.4
+			],
+			"train_trial": true,
+			"cost": 26000
+		},
+		{
+			"id": "r_jigs",
+			"type": "research",
+			"title": "Interchangeable parts",
+			"client": "Riverbend Drawing Office",
+			"branch": "Machining",
+			"effect": "Production jigs increase machine shop, boiler shop and locomotive works throughput by 40%.",
+			"blurb": "Production jigs increase machine shop, boiler shop and locomotive works throughput by 40%.",
+			"needs": {
+				"steel_gears": 10,
+				"bearings": 12,
+				"tools": 12
+			},
+			"labor": 100,
+			"cost": 9600,
+			"requires": [
+				"chapter4",
+				"flux"
+			],
+			"grants": [
+				"jigs"
+			]
+		},
+		{
+			"id": "r_feed",
+			"type": "research",
+			"title": "Parallel feeders",
+			"client": "Riverbend Drawing Office",
+			"branch": "Power",
+			"effect": "New feeders add four workshop motor connections to the valley grid.",
+			"blurb": "New feeders add four workshop motor connections to the valley grid.",
+			"needs": {
+				"motors": 6,
+				"coils": 18,
+				"insulators": 20
+			},
+			"labor": 95,
+			"cost": 12500,
+			"requires": [
+				"chapter4",
+				"efficient_drives"
+			],
+			"grants": [
+				"feeders"
+			]
+		},
+		{
+			"id": "r_brakes",
+			"type": "research",
+			"title": "Through-braked wagons",
+			"client": "Riverbend Drawing Office",
+			"branch": "Freight",
+			"effect": "Through-braking adds ten units of safe loading to every mainline wagon.",
+			"blurb": "Through-braking adds ten units of safe loading to every mainline wagon.",
+			"needs": {
+				"brakes": 6,
+				"couplers": 6,
+				"plates": 16
+			},
+			"labor": 100,
+			"cost": 7500,
+			"requires": [
+				"chapter4",
+				"backhaul"
+			],
+			"grants": [
+				"train_brakes"
+			]
+		},
+		{
+			"id": "s_wheels",
+			"type": "standing",
+			"title": "Wheelsets for the main line",
+			"client": "Valley Railway",
+			"item": "wheelsets",
+			"qty": 8,
+			"requires": [
+				"c:p_drivers"
+			],
+			"blurb": "",
+			"price": 190
+		},
+		{
+			"id": "s_boiler",
+			"type": "standing",
+			"title": "Spare rings for the railway",
+			"client": "Roundhouse Supply",
+			"item": "boiler",
+			"qty": 5,
+			"requires": [
+				"c:p_boiler"
+			],
+			"blurb": "",
+			"price": 245
+		},
+		{
+			"id": "x_coachwork",
+			"type": "special",
+			"title": "Joinery for the mail coach",
+			"client": "Valley Railway",
+			"item": "cab",
+			"qty": 38,
+			"requires": [
+				"chapter4"
+			],
+			"blurb": "The mail coach needs the same joinery as your new cab.",
+			"delivery": "train",
+			"reward": 6300
+		},
+		{
+			"id": "x_reserve",
+			"type": "special",
+			"title": "Replacement bogies for the pass",
+			"client": "Valley Railway",
+			"item": "wheelsets",
+			"qty": 85,
+			"requires": [
+				"engine"
+			],
+			"blurb": "Build up the works’ first major reserve parts delivery.",
+			"delivery": "train",
+			"reward": 18500
+		},
+		{
+			"id": "x_mail_seats",
+			"type": "special",
+			"delivery": "train",
+			"title": "Mail charter · coach interiors",
+			"client": "Fenwick Mail & Passenger",
+			"item": "furniture",
+			"qty": 72,
+			"requires": [
+				"chapter4"
+			],
+			"blurb": "The postmaster will help fund the locomotive works. First, Riverbend’s joiners must furnish the sorting benches and passenger compartments for six mail coaches.",
+			"reward": 6200,
+			"grants": []
+		},
+		{
+			"id": "x_mail_parcels",
+			"type": "special",
+			"delivery": "train",
+			"title": "Mail charter · parcel sacks",
+			"client": "Fenwick Mail & Passenger",
+			"item": "sacks",
+			"qty": 144,
+			"requires": [
+				"c:x_mail_seats"
+			],
+			"blurb": "The coaches have their sorting benches. Supply the six post offices with returnable mailbags from the plains weaving sheds.",
+			"reward": 4300,
+			"grants": []
+		},
+		{
+			"id": "x_mail_service",
+			"type": "special",
+			"delivery": "train",
+			"title": "Mail charter · fit the vans",
+			"client": "Fenwick Mail & Passenger",
+			"item": "lamps",
+			"qty": 48,
+			"requires": [
+				"c:x_mail_parcels"
+			],
+			"blurb": "The night mail needs eight lights per van. Deliver the last fittings to secure the works charter and attach a red postal van to the main-line service.",
+			"reward": 22500,
+			"grants": [
+				"works_charter",
+				"mail_charter"
+			]
+		},
+		{
+			"id": "x_mineral_running",
+			"type": "special",
+			"delivery": "train",
+			"title": "Mineral charter · running gear",
+			"client": "Iron Hills Mineral Railway",
+			"item": "wheelsets",
+			"qty": 32,
+			"requires": [
+				"chapter4"
+			],
+			"blurb": "The mine railway will help fund the locomotive works. Start by delivering two wheelsets apiece for its sixteen new ore wagons.",
+			"reward": 6900,
+			"grants": []
+		},
+		{
+			"id": "x_mineral_couplings",
+			"type": "special",
+			"delivery": "train",
+			"title": "Mineral charter · drawgear",
+			"client": "Iron Hills Mineral Railway",
+			"item": "couplers",
+			"qty": 32,
+			"requires": [
+				"c:x_mineral_running"
+			],
+			"blurb": "The wheelsets have arrived. Forge and deliver the drawgear for both ends of each wagon.",
+			"reward": 4800,
+			"grants": []
+		},
+		{
+			"id": "x_mineral_service",
+			"type": "special",
+			"delivery": "train",
+			"title": "Mineral charter · brake rigs",
+			"client": "Iron Hills Mineral Railway",
+			"item": "brakes",
+			"qty": 16,
+			"requires": [
+				"c:x_mineral_couplings"
+			],
+			"blurb": "One brake rig per wagon completes the order. The mine signs the works charter and sends a mineral hopper for the main-line service.",
+			"reward": 22500,
+			"grants": [
+				"works_charter",
+				"mineral_charter"
+			]
+		}
+	],
+	"goals": [
+		{
+			"id": "engine_works",
+			"title": "Open the locomotive works",
+			"hint": "Erect the works on open ground. Its assembly bay becomes the delivery point for every stage of your first engine.",
+			"check": {
+				"type": "facility",
+				"facility": "engine_works"
+			},
+			"focus": "build",
+			"reward": 0,
+			"grants": []
+		},
+		{
+			"id": "p_erecting",
+			"title": "Prepare the erection bed",
+			"hint": "Build a boiler shop alongside the machine shop and start pouring the bed.",
+			"check": {
+				"type": "contract",
+				"contract": "p_erecting"
+			},
+			"focus": "orders",
+			"reward": 0,
+			"grants": []
+		},
+		{
+			"id": "works_charter",
+			"title": "Win a railway charter",
+			"hint": "Choose the mail coaches or the mineral wagons under Special orders. One complete charter finances your locomotive. You can supply the other line later.",
+			"check": {
+				"type": "any_contract",
+				"contracts": [
+					"x_mail_service",
+					"x_mineral_service"
+				]
+			},
+			"focus": "orders",
+			"reward": 0,
+			"grants": []
+		},
+		{
+			"id": "p_frames",
+			"title": "Join the frame sections",
+			"hint": "Engine works make chassis sections. The forge supplies couplers and rivets.",
+			"check": {
+				"type": "contract",
+				"contract": "p_frames"
+			},
+			"focus": "orders",
+			"reward": 0,
+			"grants": []
+		},
+		{
+			"id": "p_drivers",
+			"title": "Fit the driving wheels",
+			"hint": "Balance foundry wheels, forge axles and machined bearings at the wheel press.",
+			"check": {
+				"type": "contract",
+				"contract": "p_drivers"
+			},
+			"focus": "orders",
+			"reward": 0,
+			"grants": []
+		},
+		{
+			"id": "p_boiler",
+			"title": "Raise the boiler",
+			"hint": "Boiler rings need tube, plate and hot rivets. The boiler shop also rolls insulated cladding.",
+			"check": {
+				"type": "contract",
+				"contract": "p_boiler"
+			},
+			"focus": "orders",
+			"reward": 0,
+			"grants": []
+		},
+		{
+			"id": "p_cab",
+			"title": "Fit the cab and air gear",
+			"hint": "Return to your old framing yard for cab joinery. Use the engine works for controls and brakes.",
+			"check": {
+				"type": "contract",
+				"contract": "p_cab"
+			},
+			"focus": "orders",
+			"reward": 0,
+			"grants": []
+		},
+		{
+			"id": "p_trials",
+			"title": "Run the acceptance trial",
+			"hint": "Equip the trial train and watch your first locomotive cross the river.",
+			"check": {
+				"type": "contract",
+				"contract": "p_trials"
+			},
+			"focus": "orders",
+			"reward": 0,
+			"grants": []
+		},
+		{
+			"id": "commission",
+			"title": "Assign your engine to daily freight",
+			"hint": "Open Valley, name your locomotive and assign it to the freight. The depot remains yours to keep building.",
+			"check": {
+				"type": "commissioned"
+			},
+			"focus": "valley",
+			"reward": 0,
+			"grants": []
+		}
+	]
+}

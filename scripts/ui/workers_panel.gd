@@ -36,8 +36,8 @@ func build() -> void:
 		var name := UI.label(worker.name, "Strong", 18)
 		name.custom_minimum_size.x = 64
 		row.add_child(name)
-		var post := UI.label("", "MutedLabel", 15)
-		post.custom_minimum_size.x = 120
+		var post := UI.label("", "MutedLabel", 15, true)
+		post.custom_minimum_size.x = 95
 		row.add_child(post)
 		var doing := UI.label("", "", 16, true)
 		doing.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -52,7 +52,7 @@ func update() -> void:
 	_hire.text = "Hire a worker · %s" % UI.money(cost)
 	if sim.workers.size() >= sim.housing:
 		_hire.disabled = true
-		_hire_note.text = "Riverbend is full. Build a cottage from Orders to make room."
+		_hire_note.text = "Town housing is full. Regional projects in Orders add beds." if sim.chapter_number() > 1 else "Riverbend is full. Build a cottage from Orders to make room."
 	elif sim.money < cost:
 		_hire.disabled = true
 		_hire_note.text = "You need %s to hire. Each new worker costs a little more." % UI.money(cost)
@@ -98,8 +98,8 @@ func _place(endpoint: Array) -> String:
 			return "the " + Advisor.facility_name(sim, facility).to_lower() if facility else "a building"
 		"site":
 			var site: Sim.Site = sim.sites.get(endpoint[1])
-			if site and site.kind == "project":
-				return "the bridge"
+			if site and sim.data.contract_index.has(site.contract):
+				return sim.data.contract_index[site.contract]["title"]
 			if site and site.kind == "village":
 				return "Riverbend"
 			return "a building site"
