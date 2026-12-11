@@ -13,6 +13,7 @@ const WorldGen = preload("res://scripts/sim/world_gen.gd")
 const Puffs = preload("res://scripts/game/puffs.gd")
 const CampaignYard = preload("res://scripts/game/campaign_yard.gd")
 const RailTraffic = preload("res://scripts/sim/rail_traffic.gd")
+const Advisor = preload("res://scripts/sim/advisor.gd")
 const Bubble = preload("res://scripts/game/bubble.gd")
 const GROUND_SHADER = preload("res://shaders/ground.gdshader")
 
@@ -21,7 +22,6 @@ const MAX_ZOOM := 2.4
 const POSE_RATE := {"idle": 0.0, "walk": 7.5, "carry": 6.5, "push": 6.5, "work": 3.6}
 const PLATFORM_LIFT := 0.26
 const BRIDGE_CENTRE := Vector2(48.5, 36.5)
-const PROBLEMS := [Sim.Status.WAIT_INPUT, Sim.Status.OUTPUT_FULL, Sim.Status.NO_STAFF, Sim.Status.NO_RESOURCE]
 
 var sim: Sim
 var view := 0
@@ -880,11 +880,8 @@ func _drop_pile(key: String) -> void:
 
 
 func _sync_bubble(facility: Sim.Facility, node: Node2D) -> void:
-	var show := facility.built and facility.status in PROBLEMS and facility.blocked_for > 4.0 and not facility.paused
-	if facility.status == Sim.Status.NO_STAFF and facility.staff_target == 0:
-		show = facility.blocked_for > 4.0
 	var bubble: Bubble = _bubbles.get(facility.id)
-	if not show:
+	if not Advisor.has_stalled(facility):
 		if bubble:
 			bubble.queue_free()
 			_bubbles.erase(facility.id)
@@ -1194,23 +1191,28 @@ func _sync_bridge() -> void:
 	if stage == _bridge_stage:
 		return
 	_bridge_stage = stage
-	for node in _bridge_nodes:
+	for node: Node2D in _bridge_nodes:
+		node.get_parent().remove_child(node)
 		node.queue_free()
 	_bridge_nodes.clear()
 	var facing := Iso.facing(0, view)
-	var parts := [["bridge_s%d_back" % stage, Vector2(0, -0.95)]]
+	var parts := [["bridge_s%d_back" % stage, Vector2.ZERO, _flat if stage >= 3 else _objects]]
 	if stage >= 3:
-		parts.append(["bridge_s%d_frontp" % stage, Vector2(0, -0.6)])
-		parts.append(["bridge_s%d_frontn" % stage, Vector2(0, 0.62)])
+		parts.append(["bridge_s%d_frontp" % stage, Vector2(0, 0.6), _objects])
+		parts.append(["bridge_s%d_frontn" % stage, Vector2(0, -0.6), _objects])
 	for part in parts:
 		var anchor_tile: Vector2 = BRIDGE_CENTRE + part[1]
+		var layer: Node2D = part[2]
 		var node := Node2D.new()
 		var body := Bank.make(part[0], facing)
 		body.name = "Body"
 		body.position = Iso.project(BRIDGE_CENTRE, view) - Iso.project(anchor_tile, view)
 		node.add_child(body)
 		node.position = Iso.project(anchor_tile, view)
-		_objects.add_child(node)
+		layer.add_child(node)
+		# Keep the stone abutments below the land rails at both joints.
+		if layer == _flat:
+			layer.move_child(node, 0)
 		_bridge_nodes.append(node)
 	if sim.chapter_done and not _far_track_built:
 		_far_track_built = true

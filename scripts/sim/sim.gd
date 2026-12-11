@@ -64,6 +64,7 @@ class Facility:
 	var status := 0
 	var wait_item := ""
 	var blocked_for := 0.0
+	var input_wait_for := 0.0
 	var site := 0
 	var produced := 0
 	## Recorded production and direct deliveries, keyed by catalogue IDs.
@@ -1074,9 +1075,12 @@ func _tick_facility(facility: Facility) -> void:
 		for item in recipe["inputs"]:
 			var short := maxi(int(recipe["inputs"][item]) - int(facility.inbuf.get(item, 0)), 0)
 			if short > _yard_stock(facility, item):
+				if facility.status != Status.WAIT_INPUT:
+					facility.input_wait_for = 0.0
 				facility.status = Status.WAIT_INPUT
 				facility.wait_item = item
 				facility.blocked_for += DT
+				facility.input_wait_for += DT
 				_stat(facility, Stat.INPUT)
 				return
 			reused += short

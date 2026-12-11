@@ -3,6 +3,7 @@ extends RefCounted
 ## The same words appear on the inspector, the production list and the status bubbles' cards.
 
 const Sim = preload("res://scripts/sim/sim.gd")
+const STALLS := [Sim.Status.WAIT_INPUT, Sim.Status.OUTPUT_FULL, Sim.Status.NO_STAFF, Sim.Status.NO_RESOURCE]
 
 enum Tone { GOOD, NOTE, WARN }
 
@@ -39,6 +40,11 @@ static func shares(facility: Sim.Facility) -> Dictionary:
 	for kind in totals:
 		out[kind] = totals[kind] / sum if sum > 0.0 else 0.0
 	return out
+
+
+static func has_stalled(facility: Sim.Facility, delay: float = 4.0) -> bool:
+	var duration := facility.input_wait_for if facility.status == Sim.Status.WAIT_INPUT else facility.blocked_for
+	return facility.built and not facility.paused and facility.status in STALLS and duration > delay
 
 
 static func explain(sim: Sim, facility: Sim.Facility) -> Dictionary:
@@ -98,9 +104,14 @@ static func explain(sim: Sim, facility: Sim.Facility) -> Dictionary:
 			if sim.siding_stock.get(item, 0) > 0 and sim.stock.get(item, 0) <= 0:
 				return {"headline": "Waiting for " + name, "cause": "The next load is at the Iron Hills siding.",
 					"action": "Choose a freight priority in Valley Railway.", "tone": Tone.NOTE}
+			var stopped := has_stalled(facility)
+			var delivery_tone := Tone.WARN if stopped else Tone.NOTE
+			if facility.incoming.get(item, 0) > 0:
+				return {"headline": "Waiting for " + name, "cause": "The next load is assigned to a hauler.",
+					"action": "", "tone": delivery_tone}
 			if sim.available(item) > 0:
-				return {"headline": "Waiting for " + name, "cause": "There are %s in stock, but every hauler is busy." % name,
-					"action": "Hire a worker, or set this building's priority to High.", "tone": Tone.WARN}
+				return {"headline": "Waiting for " + name, "cause": "There are %s in stock for a hauler to deliver." % name,
+					"action": "Hire a worker, or set this building's priority to High." if stopped else "", "tone": delivery_tone}
 			var makers := producers(sim, item)
 			var built := false
 			var enabled := false
@@ -162,34 +173,22 @@ static func site_missing(sim: Sim, site: Sim.Site) -> Dictionary:
 static func bottleneck(sim: Sim) -> Dictionary:
 	if sim.stat_window() < 30.0:
 		return {}
-	var worst: Sim.Facility = null
+	var worst := {}
 	var worst_score := 0.25
 	for facility: Sim.Facility in sim.facilities.values():
-		if not facility.built or sim.data.facilities[facility.type]["kind"] == "store" or facility.paused:
+		if not has_stalled(facility):
 			continue
 		var share := shares(facility)
 		var score: float = share.get(Sim.Stat.INPUT, 0.0) + share.get(Sim.Stat.OUTPUT, 0.0) + share.get(Sim.Stat.STAFF, 0.0) * 0.8
 		if score > worst_score:
+			var info := explain(sim, facility)
+			if info["tone"] != Tone.WARN:
+				continue
 			worst_score = score
-			worst = facility
-	if worst == null:
-		return {}
-	var info := explain(sim, worst)
-	if info["tone"] != Tone.WARN:
-		var share := shares(worst)
-		if share.get(Sim.Stat.INPUT, 0.0) >= share.get(Sim.Stat.OUTPUT, 0.0):
-			info = {"headline": "%s often waits for materials" % facility_name(sim, worst),
-				"cause": "It spent %d%% of the last two minutes waiting." % roundi(share[Sim.Stat.INPUT] * 100.0),
-				"action": "Check what feeds it and add workers there.", "tone": Tone.WARN}
-		else:
-			info = {"headline": "%s's yard keeps filling up" % facility_name(sim, worst),
-				"cause": "Its goods wait %d%% of the time to be collected." % roundi(share.get(Sim.Stat.OUTPUT, 0.0) * 100.0),
-				"action": "Hire workers so someone is free to haul.", "tone": Tone.WARN}
-	else:
-		info = info.duplicate()
-		info["headline"] = "%s: %s" % [facility_name(sim, worst), String(info["headline"]).to_lower()]
-	info["facility"] = worst.id
-	return info
+			info["headline"] = "%s: %s" % [facility_name(sim, facility), String(info["headline"]).to_lower()]
+			info["facility"] = facility.id
+			worst = info
+	return worst
 
 
 ## Share of the last two minutes spent working.

@@ -705,7 +705,7 @@ func _refresh_hud() -> void:
 	_set_badge("orders", str(fresh) if fresh > 0 else "")
 	var stalled := 0
 	for facility: Sim.Facility in sim.facilities.values():
-		if facility.built and facility.status in WorldView.PROBLEMS and facility.blocked_for > 8.0:
+		if Advisor.has_stalled(facility, 8.0):
 			stalled += 1
 	_set_badge("production", str(stalled) if stalled > 0 else "")
 	var focus: String = goal.get("focus", "") if not goal.is_empty() else ""

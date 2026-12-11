@@ -11,8 +11,7 @@ func signature() -> String:
 	var ids := []
 	for facility: Sim.Facility in sim.facilities.values():
 		ids.append("%d:%d:%d" % [facility.id, facility.tier, int(facility.built)])
-	var tip := Advisor.bottleneck(sim)
-	return ",".join(ids) + "|" + str(tip.get("facility", 0)) + String(tip.get("headline", ""))
+	return ",".join(ids) + "|" + str(Advisor.bottleneck(sim))
 
 
 func build() -> void:

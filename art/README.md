@@ -65,9 +65,10 @@ Set `PYTHON_BIN` to a Python installation containing these packages when needed.
   `assets/sprites/facility_depth.json` to interleave their walls, roof and yard furnishings
   with carts and stockpiles. A layer groups regions of the original frame within a
   six-pixel ground-depth band at 1×. The game caches the meshes for each facing.
-- **Bridge.** Each stage has a back part, drawn behind trains, and from stage 3 two front
-  truss parts (`frontp`, `frontn`) for the near side in each direction. They are anchored
-  at the bridge centre, tile (48.5, 36.5), and offset 0.6 tiles across the track.
+- **Bridge.** Each stage is baked at the bridge centre, tile (48.5, 36.5). From stage 3,
+  the deck and abutments draw under the land track and rolling stock. The two truss parts
+  (`frontp`, `frontn`) sort at their own ground depths, 0.6 tiles to either side of the
+  centre. The completed span matches the land track's sleeper and rail heights.
 
 The later workshops all occupy 3 × 3 tiles. Their material yards face +y. The depot-built
 locomotive and the mine shunter face +x, and the assembly bay turns the same locomotive

@@ -470,6 +470,10 @@ def bridge(parent, stage=0, part="all"):
     water = -0.35
     length = 7.0
     piers = (-1.2, 1.2)
+    deck_base = 0.015
+    # Match the sleepers and railheads of track() where the span meets the banks.
+    sleeper_base = 0.055
+    rail_base = 0.1
     back = part in ("all", "back")
     if stage == 0:
         if back:
@@ -479,13 +483,16 @@ def bridge(parent, stage=0, part="all"):
                     box(root, (0.18, 0.012, 0.11), (x + 0.09, y, 0.42), "loco_red", bevel=0.0)
         return root
     if back:
+        abutment_top = deck_base if stage >= 3 else water + 0.42
         for x in (-3.15, 3.15):
-            box(root, (0.7, 1.3, 0.42), (x, 0, water), ("stone", "blocks"), bevel=0.02)
+            box(root, (0.7, 1.3, abutment_top - water), (x, 0, water), ("stone", "blocks"), bevel=0.02)
         for x in piers:
             box(root, (0.8, 1.2, 0.16), (x, 0, water), ("stone_dark", "blocks"), bevel=0.02)
             if stage >= 2:
-                box(root, (0.56, 1.0, 0.3), (x, 0, water + 0.14), ("stone", "blocks"), bevel=0.02)
-                prism(root, (0.56, 0.36, 0.3), (x, -0.62, water + 0.14), "stone", rot=90, bevel=0.01, ridge=0.2)
+                pier_base = water + 0.14
+                pier_height = deck_base - pier_base if stage >= 3 else 0.3
+                box(root, (0.56, 1.0, pier_height), (x, 0, pier_base), ("stone", "blocks"), bevel=0.02)
+                prism(root, (0.56, 0.36, pier_height), (x, -0.62, pier_base), "stone", rot=90, bevel=0.01, ridge=0.2)
             else:
                 # Cofferdam piling around the fresh footing.
                 for i in range(6):
@@ -500,17 +507,17 @@ def bridge(parent, stage=0, part="all"):
                 _posts(root, (x - 0.32, x + 0.32), (-0.55, 0.55), 0.7, mat="timber_pale", size=0.05)
         if stage >= 3:
             for y in (-0.36, 0.36):
-                box(root, (length - 0.5, 0.12, 0.14), (0, y, -0.06), "timber_dark", bevel=0.012)
+                box(root, (length - 0.5, 0.12, 0.14), (0, y, deck_base - 0.14), "timber_dark", bevel=0.012)
             for i in range(15):
                 x = -length / 2 + 0.25 + i * (length - 0.5) / 14
-                box(root, (0.1, 1.0, 0.08), (x, 0, 0.06), "timber", bevel=0.01)
+                box(root, (0.1, 1.0, 0.08), (x, 0, 0.05 - 0.08), "timber", bevel=0.01)
         if stage >= 4:
-            box(root, (length - 0.4, 0.82, 0.04), (0, 0, 0.1), ("timber_gray", "planks_x"), bevel=0.0)
+            box(root, (length, 0.82, sleeper_base - deck_base), (0, 0, deck_base), ("timber_gray", "planks_x"), bevel=0.0)
             for i in range(21):
-                x = -length / 2 + 0.2 + i * (length - 0.4) / 20
-                box(root, (0.13, 0.7, 0.05), (x, 0, 0.12), "bark_dark", bevel=0.008)
+                x = -length / 2 + (i + 0.5) * length / 21
+                box(root, (0.13, 0.7, 0.05), (x, 0, sleeper_base), "bark_dark", bevel=0.008)
             for side in (-1, 1):
-                box(root, (length, 0.045, 0.05), (0, side * 0.3, 0.165), "steel", bevel=0.0)
+                box(root, (length, 0.045, 0.05), (0, side * 0.3, rail_base), "steel", bevel=0.0)
     if stage >= 3:
         for side, name in ((-1, "front-"), (1, "front+")):
             if part not in ("all", name):

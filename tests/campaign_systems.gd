@@ -13,6 +13,7 @@ func _initialize() -> void:
 	_freight_in_transit()
 	_returnable_crates()
 	_workshop_feed()
+	_input_warnings()
 	_first_motor_delivery()
 	_charters()
 	_acceptance_run()
@@ -235,6 +236,37 @@ func _workshop_feed() -> void:
 	shop.status = Sim.Status.WAIT_INPUT
 	shop.wait_item = "iron"
 	_expect(not String(Advisor.explain(sim, shop)["cause"]).contains("switched on"), "Supply advice recognizes the alternate coal-fired recipe.")
+
+
+func _input_warnings() -> void:
+	var sim := Sim.new()
+	sim.new_game()
+	var mill := sim._add_facility("sawmill", Vector2i(21, 26), 0)
+	mill.built = true
+	mill.enabled = ["boards"]
+	mill.staff = [sim.workers[0].id]
+	sim.workers[0].at_post = true
+	sim.stock["logs"] = 8
+	sim._compute_demand()
+	# A previous delivery backlog and a long spell with stock targets met.
+	sim.time = 60.0
+	sim.stat_slot = 5
+	mill.times[Sim.Stat.INPUT][0] = 30.0
+	mill.status = Sim.Status.TARGET_MET
+	mill.blocked_for = 20.0
+	sim._tick_facility(mill)
+	_expect(mill.status == Sim.Status.WAIT_INPUT and not Advisor.has_stalled(mill),
+		"A new delivery wait does not inherit time spent idle.")
+	_expect(Advisor.explain(sim, mill)["tone"] == Advisor.Tone.NOTE and Advisor.bottleneck(sim).is_empty(),
+		"A short wait for logs already in stock is routine.")
+	for tick in 45:
+		sim._tick_facility(mill)
+	_expect(Advisor.has_stalled(mill) and Advisor.explain(sim, mill)["tone"] == Advisor.Tone.WARN
+		and Advisor.bottleneck(sim).get("facility") == mill.id, "A sustained delivery stoppage gets a production warning.")
+	sim._give(["in", mill.id], "logs", 1)
+	sim._tick_facility(mill)
+	_expect(mill.status == Sim.Status.WORKING and Advisor.bottleneck(sim).is_empty(),
+		"Production warnings clear when the sawmill resumes even with a backlog in its history.")
 
 
 func _first_motor_delivery() -> void:
