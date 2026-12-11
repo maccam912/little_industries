@@ -44,10 +44,14 @@ func walk_step(worker: Object, target: Vector2, step: float, grid: AStarGrid2D,
 	var direct_open := _step_allowed(start_tile, direct, grid, can_step)
 	if direct == start:
 		return start
+	var final_waypoint: bool = worker.path_i == worker.path.size() - 1 and target == worker.path[worker.path_i]
+	# Finish a clear arrival in one step. Steering away from workers beside the goal
+	# can otherwise turn the last step into a series of ever smaller sidesteps.
+	if final_waypoint and direct_open and direct == target:
+		return direct
 	var neighbors: Array[Object] = []
 	var cell := _bucket_at(start)
-	var final_approach: bool = worker.path_i == worker.path.size() - 1 \
-		and start.distance_squared_to(target) <= SHARED_GOAL_DISTANCE_SQUARED
+	var final_approach := final_waypoint and start.distance_squared_to(target) <= SHARED_GOAL_DISTANCE_SQUARED
 	for y in range(cell.y - 1, cell.y + 2):
 		for x in range(cell.x - 1, cell.x + 2):
 			var bucket_cell := Vector2i(x, y)

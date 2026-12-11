@@ -12,6 +12,7 @@ var failures := 0
 func _initialize() -> void:
 	_bridge_head_on()
 	_shared_destination()
+	_sawmill_delivery()
 	_bridge_departure()
 	_branch_bridge(true)
 	_branch_bridge(false)
@@ -82,6 +83,24 @@ func _shared_destination() -> void:
 		sim.tick()
 	_expect(_finished(first, destination) and _finished(second, destination) and _finished(third, destination),
 		"An occupied destination still accepts arriving workers.")
+
+
+func _sawmill_delivery() -> void:
+	var sim := _depot()
+	var mill := sim._add_facility("sawmill", Vector2i(21, 26), 0)
+	mill.built = true
+	var operator := sim._spawn_worker(sim.spot_pos(mill, 0))
+	operator.think = 1000.0
+	var target := sim.access_pos(mill)
+	var hauler := _walk(sim, target + Vector2(0.45, 0.02), target)
+	hauler.carry_item = "logs"
+	hauler.carry_qty = 2
+	hauler.job = {"kind": "haul", "phase": 1, "src": ["store", 0], "dst": ["in", mill.id], "item": "logs", "qty": 2}
+	mill.incoming["logs"] = 2
+	for tick in 16:
+		sim.tick()
+	_expect(hauler.job.is_empty() and mill.inbuf.get("logs", 0) == 2,
+		"A cart delivers promptly with the sawyer standing beside the drop-off.")
 
 
 func _bridge_departure() -> void:
