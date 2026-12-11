@@ -14,10 +14,62 @@ func _initialize() -> void:
 
 func _run() -> void:
 	_round_trip()
+	_workshop_rotation()
 	_chapter()
 	if _failures == 0:
-		print("Simulation checks passed: save round trip and chapter balance.")
+		print("Simulation checks passed: save round trip, workshop rotation and chapter balance.")
 	quit(1 if _failures else 0)
+
+
+func _workshop_rotation() -> void:
+	var sim := Sim.new()
+	sim.new_game(7)
+	sim.flags["gears"] = true
+	sim.flags["furniture"] = true
+	sim._refresh_unlocks()
+	sim.cmd_set_order("s_furniture", false)
+	var shop := sim._add_facility("workshop", Vector2i(31, 25), 0)
+	shop.built = true
+	sim.cmd_set_staff(shop.id, 1)
+	for item in ["furniture", "gears", "crates"]:
+		sim.cmd_set_recipe(shop.id, item, true)
+	shop.inbuf["boards"] = 30
+	sim.stock["crates"] = 8
+	sim.cmd_set_target("crates", 10)
+	sim.cmd_set_target("gears", 2)
+	sim.cmd_set_target("furniture", 1)
+
+	_expect(_next_product(sim) == "crates", "The first product gets its turn even when other stock is empty.")
+	var restored := Sim.new()
+	_expect(restored.load_state(sim.save_state()), "A workshop saves between batches.")
+	_expect(_next_product(restored) == "gears", "Loading continues with the next product.")
+	sim.tick()
+	var legacy := sim.save_state()
+	for facility in legacy["facilities"]:
+		facility.erase("last_completed_recipe")
+	var imported := Sim.new()
+	_expect(imported.load_state(legacy), "Saves from before recipe rotation still load.")
+	_expect(_next_product(imported) == "gears", "The workshop finishes a batch started in an older save.")
+	_expect(_next_product(restored) == "crates", "A missing furniture beam lets the next crate go ahead.")
+	restored.stock["beams"] = 2
+	_expect(_next_product(restored) == "gears", "Gears get the next turn after crates.")
+	_expect(_next_product(restored) == "furniture", "Haulers supply the beam when furniture comes around.")
+	_expect(_next_product(restored) == "", "The workshop stops when every target is filled.")
+	restored.cmd_set_target("gears", 3)
+	restored.cmd_set_recipe(shop.id, "gears", false)
+	_expect(_next_product(restored) == "", "Switched-off products skip their turn even below target.")
+	restored.cmd_set_recipe(shop.id, "gears", true)
+	_expect(_next_product(restored) == "gears", "Only goods below their target resume production.")
+
+
+func _next_product(sim: Sim) -> String:
+	for tick in 900:
+		sim.events.clear()
+		sim.tick()
+		for event in sim.events:
+			if event["type"] == "produce":
+				return event["item"]
+	return ""
 
 
 func _round_trip() -> void:

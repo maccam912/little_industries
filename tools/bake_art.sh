@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Rebuild the sprite atlases: render every model in Blender, then pack the frames.
-#   tools/bake_art.sh                  everything (about 920 frames)
+#   tools/bake_art.sh                  everything
 #   tools/bake_art.sh sawmill_,w_      only sprites whose names start with these prefixes
 # The packer always repacks every frame in art/bake/out/raw.
 set -euo pipefail
@@ -14,3 +14,4 @@ else
     "$blender_bin" --background --factory-startup --python "$project/art/bake/bake.py" -- "$raw"
 fi
 python3 "$project/tools/pack_sprites.py"
+"$blender_bin" --background --factory-startup --python-exit-code 1 --python "$project/art/bake/facility_depth.py"

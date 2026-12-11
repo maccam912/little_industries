@@ -46,6 +46,7 @@ class Facility:
 	var staff := []
 	var enabled := []
 	var recipe := ""
+	var last_completed_recipe := ""
 	var progress := 0.0
 	var inbuf := {}
 	var incoming := {}
@@ -467,6 +468,10 @@ func _compute_demand() -> void:
 	_demand.clear()
 	for item in stock:
 		_available[item] = stock[item]
+	# Stock still counts toward its target while a hauler takes it to the warehouse.
+	for worker: Worker in workers:
+		if worker.carry_qty > 0 and worker.job.get("kind") == "haul" and worker.job["dst"][0] == "store":
+			_available[worker.carry_item] = _available.get(worker.carry_item, 0) + worker.carry_qty
 	for facility: Facility in facilities.values():
 		for item in facility.outbuf:
 			_available[item] = _available.get(item, 0) + facility.outbuf[item]
@@ -525,43 +530,32 @@ func _input_want(facility: Facility, item: String) -> int:
 	return per_cycle * (3 + facility.tier)
 
 
-func _inputs_ready(facility: Facility, recipe: Dictionary) -> bool:
+func _inputs_obtainable(facility: Facility, recipe: Dictionary) -> bool:
 	for item in recipe["inputs"]:
-		if facility.inbuf.get(item, 0) < recipe["inputs"][item]:
-			return false
-	return true
-
-
-func _inputs_obtainable(recipe: Dictionary) -> bool:
-	for item in recipe["inputs"]:
-		if _available.get(item, 0) <= 0:
+		var supplied: int = facility.inbuf.get(item, 0) + facility.incoming.get(item, 0)
+		if supplied + available(item) < recipe["inputs"][item]:
 			return false
 	return true
 
 
 func _choose_recipe(facility: Facility) -> void:
-	var best := ""
-	var best_key := INF
-	for recipe_id in facility.enabled:
-		if not recipe_unlocked(recipe_id):
+	var recipes: Array = data.facilities[facility.type]["recipes"]
+	var start := recipes.find(facility.last_completed_recipe) + 1
+	facility.recipe = ""
+	for offset in recipes.size():
+		var recipe_id: String = recipes[(start + offset) % recipes.size()]
+		if not facility.enabled.has(recipe_id) or not recipe_unlocked(recipe_id):
 			continue
 		var recipe: Dictionary = data.recipes[recipe_id]
 		var item: String = recipe["outputs"].keys()[0]
-		var want := float(targets.get(item, 0) + _demand.get(item, 0))
-		var have := float(_available.get(item, 0))
-		if have >= want:
+		if not wanted(item):
 			continue
-		var rank := 0.0
-		if not _inputs_ready(facility, recipe):
-			rank = 10.0 if _inputs_obtainable(recipe) else 20.0
-		var key := rank + have / maxf(want, 1.0)
-		# Stay on the current product unless another is clearly shorter.
-		if recipe_id == facility.recipe:
-			key -= 0.15
-		if key < best_key:
-			best_key = key
-			best = recipe_id
-	facility.recipe = best
+		# If every recipe is short of materials, request inputs for the first one due.
+		if facility.recipe == "":
+			facility.recipe = recipe_id
+		if _inputs_obtainable(facility, recipe):
+			facility.recipe = recipe_id
+			return
 
 
 # --- Facilities ----------------------------------------------------------------------------
@@ -664,6 +658,7 @@ func _tick_facility(facility: Facility) -> void:
 	facility.progress += DT * float(tier_def(facility)["speed"]) * present / float(recipe["time"])
 	if facility.progress >= 1.0:
 		facility.progress = 0.0
+		facility.last_completed_recipe = facility.recipe
 		for item in recipe["outputs"]:
 			_produce(facility, item, recipe["outputs"][item])
 

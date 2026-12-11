@@ -73,7 +73,7 @@ def _truss(parent, pos, lean=10.0, rot=0.0):
 
 def pile(parent, item, level=2):
     root = group(parent, (0, 0, 0))
-    rng = random.Random(hash((item, level)) & 0xFFFF)
+    rng = random.Random(f"{item}:{level}")
     if item == "logs":
         log_pile(root, (0, 0, 0), rows=[(2,), (3, 2), (4, 3, 2)][level - 1], length=0.82, radius=0.085)
     elif item == "stone":

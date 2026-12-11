@@ -1,11 +1,13 @@
 extends Node
-## Plays the valley's sound: two ambience beds and short cues placed where the work
-## happens on screen. Cues fade with zoom, skip when off screen, and are rate-limited so
-## fast speeds stay pleasant. Missing sound files are skipped, so the game runs without them.
+## Plays the valley ambience and places short cues at the work that produced them.
 
 const WorldGen = preload("res://scripts/sim/world_gen.gd")
+const Sim = preload("res://scripts/sim/sim.gd")
 const DIRECTORY := "res://assets/audio/"
 const VOICES := 14
+const DB_PER_TILE := 1.35
+const SILENT_DB := -72.0
+const FADE_DB_PER_SECOND := 90.0
 
 ## Cue settings: volume in dB and the shortest gap between two plays, in seconds. The
 ## volumes balance the measured loudness of each generated file, so work sounds sit
@@ -29,10 +31,15 @@ const UI_CUES := {
 const WORK_CUES := {"workshop": "workshop", "quarry": "pick", "stoneyard": "chisel", "framing": "mallet"}
 const STONE := ["stone", "blocks"]
 
+class WorldVoice extends AudioStreamPlayer2D:
+	var tile := Vector2.ZERO
+	var base_db := 0.0
+	var facility_id := 0
+
 var world: Node2D
 var speed := 1.0
 var _streams := {}
-var _pool: Array[AudioStreamPlayer2D] = []
+var _pool: Array[WorldVoice] = []
 var _flat: Array[AudioStreamPlayer] = []
 var _last := {}
 var _valley: AudioStreamPlayer
@@ -45,9 +52,10 @@ var _rng := RandomNumberGenerator.new()
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	for i in VOICES:
-		var player := AudioStreamPlayer2D.new()
-		player.max_distance = 1500.0
-		player.attenuation = 1.2
+		var player := WorldVoice.new()
+		# The 2D player pans. We handle distance in tiles across all screen shapes and facings.
+		player.max_distance = 100000.0
+		player.attenuation = 0.0
 		player.panning_strength = 0.7
 		add_child(player)
 		_pool.append(player)
@@ -76,6 +84,9 @@ func silence() -> void:
 func setup(target: Node2D) -> void:
 	world = target
 	_scheduled.clear()
+	_last.clear()
+	for player in _pool:
+		player.stop()
 
 
 func _stream(cue: String) -> AudioStream:
@@ -102,8 +113,11 @@ func _process(delta: float) -> void:
 	_now += delta
 	if world == null or world.sim == null:
 		return
+	for player in _pool:
+		if player.playing:
+			_update_voice(player, delta)
 	# The valley bed is always there; the river swells as the camera nears the water.
-	var centre: Vector2 = world.screen_to_tile(world.screen_size * 0.5)
+	var centre: Vector2 = world.focus
 	var to_river := absf(centre.x - WorldGen.river_center(centre.y))
 	var zoom_db := _zoom_db()
 	var valley_target := -15.0
@@ -119,7 +133,24 @@ func _process(delta: float) -> void:
 
 
 func _zoom_db() -> float:
-	return 20.0 * log(clampf(world.zoom, 0.25, 1.3)) / log(10.0) * 0.85
+	return linear_to_db(world.zoom) * 0.85
+
+
+func _volume_at(tile: Vector2, base_db: float) -> float:
+	var distance: float = world.focus.distance_to(tile)
+	return clampf(base_db + _zoom_db() - DB_PER_TILE * distance, SILENT_DB, 0.0)
+
+
+func _update_voice(player: WorldVoice, delta: float) -> void:
+	player.position = world.tile_to_screen(player.tile)
+	var target := _volume_at(player.tile, player.base_db)
+	if player.facility_id != 0:
+		var facility: Sim.Facility = world.sim.facilities.get(player.facility_id)
+		if speed <= 0.0 or facility == null or facility.status != Sim.Status.WORKING:
+			target = SILENT_DB
+	player.volume_db = move_toward(player.volume_db, target, FADE_DB_PER_SECOND * delta)
+	if player.volume_db <= SILENT_DB:
+		player.stop()
 
 
 func _ready_to_play(cue: String, key: String = "") -> bool:
@@ -134,21 +165,30 @@ func _ready_to_play(cue: String, key: String = "") -> bool:
 
 
 ## Play a cue at a tile in the world.
-func play_at(cue: String, tile: Vector2, key: String = "", extra_db: float = 0.0) -> void:
-	if world == null:
+func play_at(cue: String, tile: Vector2, key: String = "", extra_db: float = 0.0, facility_id: int = 0) -> void:
+	if world == null or not CUES.has(cue):
 		return
-	var screen: Vector2 = world.tile_to_screen(tile)
-	var bounds := Rect2(Vector2.ZERO, world.screen_size).grow(world.screen_size.x * 0.25)
-	if not bounds.has_point(screen):
+	var base_db: float = CUES[cue][0] + extra_db
+	var volume := _volume_at(tile, base_db)
+	if volume <= SILENT_DB:
 		return
-	if not _ready_to_play(cue, key):
+	var source_key := key if not key.is_empty() else "%s:%s" % [cue, Vector2i(tile.floor())]
+	if not _ready_to_play(cue, source_key):
 		return
-	var player := _free_voice()
+	var stream := _stream(cue)
+	if facility_id != 0:
+		for active in _pool:
+			if active.playing and active.facility_id == facility_id and active.stream == stream:
+				return
+	var player := _free_voice(volume)
 	if player == null:
 		return
-	player.stream = _stream(cue)
-	player.position = screen
-	player.volume_db = CUES[cue][0] + _zoom_db() + extra_db
+	player.stream = stream
+	player.tile = tile
+	player.base_db = base_db
+	player.facility_id = facility_id
+	player.position = world.tile_to_screen(tile)
+	player.volume_db = volume
 	player.pitch_scale = _rng.randf_range(0.93, 1.07)
 	player.play()
 
@@ -175,11 +215,14 @@ func ui(name: String) -> void:
 		play(UI_CUES[name])
 
 
-func _free_voice() -> AudioStreamPlayer2D:
+func _free_voice(volume: float) -> WorldVoice:
+	var quietest: WorldVoice = _pool[0]
 	for player in _pool:
 		if not player.playing:
 			return player
-	return null
+		if player.volume_db < quietest.volume_db:
+			quietest = player
+	return quietest if volume > quietest.volume_db + 9.0 else null
 
 
 func on_event(event: Dictionary) -> void:
@@ -194,12 +237,12 @@ func on_event(event: Dictionary) -> void:
 			var key := "work:%d" % event["facility"]
 			match event["kind"]:
 				"sawmill":
-					play_at("saw_steam" if event["tier"] >= 2 else "saw_hand", event["pos"], key)
+					play_at("saw_steam" if event["tier"] >= 2 else "saw_hand", event["pos"], key, 0.0, event["facility"])
 					if event["tier"] >= 2:
-						play_at("steam_puff", event["pos"], key + "s")
+						play_at("steam_puff", event["pos"], key + "s", 0.0, event["facility"])
 				_:
 					if WORK_CUES.has(event["kind"]):
-						play_at(WORK_CUES[event["kind"]], event["pos"], key)
+						play_at(WORK_CUES[event["kind"]], event["pos"], key, 0.0, event["facility"])
 		"drop":
 			if event["dst"] in ["store", "stage", "site"]:
 				play_at("drop_stone" if event["item"] in STONE else "drop_wood", event["pos"])

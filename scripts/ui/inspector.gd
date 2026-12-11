@@ -204,7 +204,7 @@ func _recipe_block(facility: Sim.Facility) -> void:
 	var card := UI.panel("Card")
 	var box := UI.vbox(6)
 	box.add_child(UI.label("Products", "Strong", 18))
-	box.add_child(UI.label("It makes whichever switched-on product is furthest below its target.", "MutedLabel", 15, true))
+	box.add_child(UI.label("Switched-on products take turns, one batch each. Products at their target are skipped.", "MutedLabel", 15, true))
 	var flow := HFlowContainer.new()
 	flow.add_theme_constant_override("h_separation", 8)
 	flow.add_theme_constant_override("v_separation", 8)

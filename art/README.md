@@ -16,7 +16,7 @@ tools/bake_art.sh
 ```
 
 This runs `art/bake/bake.py` in Blender 5.3 (set `BLENDER_BIN` to use another copy) and
-then `tools/pack_sprites.py`. A full bake renders about 920 frames into
+then packs the sprites and builds the facility depth meshes. A full bake renders 983 frames into
 `art/bake/out/raw/`, which Git ignores. To re-render part of the set, pass name prefixes
 separated by commas, such as `tools/bake_art.sh sawmill_,w_logger`.
 
@@ -28,6 +28,7 @@ separated by commas, such as `tools/bake_art.sh sawmill_,w_logger`.
 | `bake/models_people.py` | Workers by role and pose, handcarts, locomotive and wagon |
 | `bake/models_items.py` | Goods piles at three sizes, carried loads and item icons |
 | `bake/bake.py` | The list of every sprite, its frame size, origin and headings |
+| `bake/facility_depth.py` | Samples the facility models to map each atlas frame to rectangles with a projected ground depth |
 | `bake/style_test.py` | A quick style sheet render used while tuning the look |
 
 ## Projection
@@ -46,15 +47,19 @@ separated by commas, such as `tools/bake_art.sh sawmill_,w_logger`.
 - **Buildings and props** have four facings. Frame `f` shows the model turned a quarter
   turn `f` times. A building placed with rotation `r` in view `v` uses frame `(r + v) % 4`.
   Each model's yard, where goods are stacked, faces tile +y at rotation 0.
-- **Workers, handcarts** have eight headings 45 degrees apart in tile space. The game
-  turns the walking direction into the current view before choosing a frame.
+- **Workers, handcarts and carried goods** have eight headings 45 degrees apart in tile space.
+  The four diagonal load facings share `assets/sprites/carry_diagonals.png`. Both cart
+  tiers carry goods at the centre of the deck, 0.10 tiles forward of the cart pivot
+  and 0.25 tiles high. The worker and loaded cart sort at their own ground positions.
 - **Footprints.** Facilities are 2 or 3 tiles square, as in `data/facilities.json`. The
   model is centred on the footprint's centre. Cottages and the hall sit on the lots in
   `scripts/sim/world_gen.gd`.
 - **Pivot.** Every frame's pivot is the ground point under the model's centre: `origin`
   in `out/raw/frames.json`, carried into `assets/sprites/manifest.json` after trimming.
-  Sprites are drawn with that pivot on the projected tile position, so sorting by the
-  pivot's screen y keeps objects in the right order.
+  Sprites draw at that projected tile position. Facilities also use
+  `assets/sprites/facility_depth.json` to interleave their walls, roof and yard furnishings
+  with carts and stockpiles. A layer groups regions of the original frame within a
+  six-pixel ground-depth band at 1×. The game caches the meshes for each facing.
 - **Bridge.** Each stage has a back part, drawn behind trains, and from stage 3 two front
   truss parts (`frontp`, `frontn`) for the near side in each direction. They are anchored
   at the bridge centre, tile (48.5, 36.5), and offset 0.6 tiles across the track.

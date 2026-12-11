@@ -187,6 +187,39 @@ class Skyline:
         return self.place(width - PAD, height - PAD)
 
 
+def add_diagonal_cargo(meta, manifest):
+    """Pack the four intermediate headings on their own compact page."""
+    rows = []
+    for name in sorted(meta):
+        if not name.startswith("carry_diagonal_"):
+            continue
+        info = meta[name]
+        row = []
+        for i in range(info["frames"]):
+            pixels, x, y = crop(resize(clean(os.path.join(RAW, f"{name}__{i}.png")), SCALE))
+            pivot = [coord * SCALE - trim for coord, trim in zip(info["origin"], [x, y])]
+            row.append((pixels, pivot))
+        rows.append((name, row))
+    width = max(sum(pixels.shape[1] + PAD * 2 for pixels, _ in row) for _, row in rows)
+    height = sum(max(pixels.shape[0] for pixels, _ in row) + PAD * 2 for _, row in rows)
+    page = np.zeros((height, width, 4), np.uint8)
+    page_name = "carry_diagonals.png"
+    if page_name not in manifest["pages"]:
+        manifest["pages"].append(page_name)
+    index = manifest["pages"].index(page_name)
+    y = PAD
+    for name, row in rows:
+        x = PAD
+        manifest["sprites"][name] = []
+        for pixels, pivot in row:
+            h, w = pixels.shape[:2]
+            page[y:y+h, x:x+w] = pixels
+            manifest["sprites"][name].append([index, x, y, w, h, *pivot, SCALE])
+            x += w + 2 * PAD
+        y += max(pixels.shape[0] for pixels, _ in row) + PAD * 2
+    Image.fromarray(bleed(page)).save(os.path.join(OUT, page_name), optimize=True)
+
+
 def main():
     with open(os.path.join(RAW, "frames.json")) as handle:
         meta = json.load(handle)
@@ -194,7 +227,7 @@ def main():
     os.makedirs(ICONS, exist_ok=True)
     frames = []
     for name, info in meta.items():
-        if name.startswith("icon_"):
+        if name.startswith(("icon_", "carry_diagonal_")):
             continue
         for index in range(info["frames"]):
             scale = SMALL_SCALE if name.startswith(SMALL) else SCALE
@@ -236,6 +269,7 @@ def main():
         "pages": names,
         "sprites": sprites,
     }
+    add_diagonal_cargo(meta, manifest)
     with open(os.path.join(OUT, "manifest.json"), "w") as handle:
         json.dump(manifest, handle, separators=(",", ":"), sort_keys=True)
 

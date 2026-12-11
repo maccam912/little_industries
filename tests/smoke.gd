@@ -3,6 +3,7 @@ extends SceneTree
 ## saving, settings, continuing and replacing a depot.
 
 const MAIN := "res://scenes/main.tscn"
+const Sim = preload("res://scripts/sim/sim.gd")
 
 var _failures := 0
 
@@ -27,6 +28,7 @@ func _run() -> void:
 
 	_expect(_button("Continue").disabled, "Continue is unavailable on first launch.")
 	_expect(_visible("GameScreen") and _game().attract, "The valley plays behind the title.")
+	_check_work_audio(_game())
 	_press("NewGame")
 	var game := _game()
 	_expect(not game.attract and game._modal != null, "New Game opens the depot with the chapter introduction.")
@@ -150,6 +152,33 @@ func _open_title() -> bool:
 
 func _game() -> Control:
 	return current_scene.get_node("%GameScreen")
+
+
+func _check_work_audio(game: Control) -> void:
+	# This title-screen depot is replaced immediately after the check.
+	var workshop: Sim.Facility = game.sim._add_facility("workshop", Vector2i(31, 31), 0)
+	workshop.built = true
+	workshop.status = Sim.Status.WORKING
+	var tile: Vector2 = game.sim.facility_center(workshop)
+	game.world.look_at_tile(tile + Vector2(14, -14), 1.0)
+	game.audio.on_event({"type": "work", "kind": "workshop", "facility": workshop.id, "pos": tile})
+	var voice: AudioStreamPlayer2D = game.audio._pool[0]
+	_expect(voice.playing, "A working facility beyond the screen edge can still be heard.")
+	var far_db := voice.volume_db
+	game.world.look_at_tile(tile, 1.0)
+	game.audio._process(1.0)
+	var near_db := voice.volume_db
+	_expect(near_db > far_db + 12.0 and voice.position.is_equal_approx(game.world.tile_to_screen(tile)), "A playing cue follows its source and gets louder as the camera approaches.")
+	game.world.look_at_tile(tile, 2.3)
+	game.audio._process(1.0)
+	_expect(voice.volume_db > near_db, "Zooming in further raises the level of a playing machine.")
+	var close_db := voice.volume_db
+	game.world.look_at_tile(tile + Vector2(14, -14), 1.0)
+	game.audio._process(0.05)
+	_expect(voice.volume_db < close_db and voice.volume_db > far_db, "A quick pan fades a machine through intermediate levels.")
+	workshop.status = Sim.Status.WAIT_INPUT
+	game.audio._process(1.0)
+	_expect(not voice.playing, "A machine waiting for supplies fades to silence.")
 
 
 func _count(sim: RefCounted, type: String) -> int:

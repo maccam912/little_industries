@@ -90,6 +90,7 @@ for item in mi.ITEMS:
     for level in (1, 2, 3):
         add(f"pile_{item}_{level}", lambda r, it=item, lv=level: mi.pile(r, it, lv), QUARTER, (224, 208, 130))
     add(f"carry_{item}", lambda r, it=item: mi.pile(r, it, 1), QUARTER, (112, 112, 72), catcher=False, scale=0.72)
+    add(f"carry_diagonal_{item}", lambda r, it=item: mi.pile(r, it, 1), EIGHT[1::2], (112, 112, 72), catcher=False, scale=0.72)
     add(f"icon_{item}", lambda r, it=item: mi.pile(r, it, 2), [0], (160, 160, 104), catcher=False, zoom=1.55)
 
 scene = lib.reset_scene()

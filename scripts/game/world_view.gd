@@ -659,9 +659,14 @@ func _sync_facilities() -> void:
 		var node: Node2D = _facility_nodes.get(facility.id)
 		if node == null:
 			node = Node2D.new()
+			node.y_sort_enabled = true
 			var body := Sprite2D.new()
 			body.name = "Body"
 			node.add_child(body)
+			var layers := Node2D.new()
+			layers.name = "Layers"
+			layers.y_sort_enabled = true
+			node.add_child(layers)
 			var extra := Sprite2D.new()
 			extra.name = "Extra"
 			node.add_child(extra)
@@ -679,15 +684,32 @@ func _sync_facilities() -> void:
 			node.set_meta("key", key)
 			node.position = Iso.project(sim.facility_center(facility), view)
 			Bank.apply(node.get_node("Body"), sprite_name, facing)
+			_set_facility_layers(node, sprite_name, facing)
 			var extra: Sprite2D = node.get_node("Extra")
 			extra.visible = upgrading
 			if upgrading:
 				Bank.apply(extra, "stakes", facing)
 				extra.position = Iso.project(sim.access_pos(facility) + Iso.turn(Vector2(0.9, 0.2), facility.rot), view) - node.position
-		var body: Sprite2D = node.get_node("Body")
-		body.modulate = Color(1.12, 1.1, 1.04) if facility.id == selected else Color.WHITE
+		node.modulate = Color(1.12, 1.1, 1.04) if facility.id == selected else Color.WHITE
 		_sync_facility_piles(facility)
 		_sync_bubble(facility, node)
+
+
+func _set_facility_layers(node: Node2D, sprite_name: String, facing: int) -> void:
+	var group: Node2D = node.get_node("Layers")
+	var body: Sprite2D = node.get_node("Body")
+	for child in group.get_children():
+		group.remove_child(child)
+		child.queue_free()
+	var layers := Bank.facility_layers(sprite_name, facing, body)
+	# Keep the complete silhouette available for pixel-accurate taps.
+	body.self_modulate.a = 1.0 if layers.is_empty() else 0.0
+	for layer: Array in layers:
+		var part := MeshInstance2D.new()
+		part.mesh = layer[1]
+		part.texture = body.texture
+		part.position.y = layer[0]
+		group.add_child(part)
 
 
 func _local_point(facility: Sim.Facility, key: String) -> Vector2:
@@ -771,7 +793,8 @@ func _show_pile(key: String, item: String, amount: int, tile: Vector2, facing: i
 	if node.get_meta("key") != state:
 		node.set_meta("key", state)
 		Bank.apply(node.get_node("Body"), "pile_%s_%d" % [item, _pile_level(amount)], facing)
-		node.position = Iso.project(tile, view, z)
+		node.position = Iso.project(tile, view)
+		node.get_node("Body").position.y = -z * Iso.Z_UNIT
 
 
 func _drop_pile(key: String) -> void:
@@ -834,35 +857,44 @@ func _sync_workers(delta: float) -> void:
 		var frames: int = 1 if pose == "idle" else (3 if pose == "work" else 4)
 		var heading := Iso.heading(worker.dir, view)
 		var lift := PLATFORM_LIFT if Rect2(WorldGen.PLATFORM_RECT).has_point(tile) else 0.0
-		node.position = Iso.project(tile, view, lift)
-		var body: Sprite2D = node.get_node("Body")
+		node.position = Iso.project(tile, view)
+		var person: Node2D = node.get_node("Person")
+		var body: Sprite2D = person.get_node("Body")
 		Bank.apply(body, "w_%s_%s_%d" % [role, pose, int(phase) % frames], heading)
-		var load: Sprite2D = node.get_node("Load")
+		body.position.y = -lift * Iso.Z_UNIT
+		var load: Sprite2D = person.get_node("Load")
 		var cart: Node2D = node.get_node("Cart")
-		var screen_dir := Iso.project(tile + worker.dir, view) - Iso.project(tile, view)
+		var direction := Iso.turn(Vector2.RIGHT.rotated(heading * PI / 4.0), -view)
+		var screen_dir := Iso.project(tile + direction, view) - node.position
 		if pose == "push":
 			cart.visible = true
 			var tier := 3 if sim.store().tier >= 3 else 2
-			Bank.apply(cart.get_node("Body"), "cart_t%d" % tier, heading)
-			cart.position = screen_dir * 0.46
-			# Keep the cart in front of the worker when it is nearer the camera.
-			node.move_child(cart, 2 if screen_dir.y >= 0.0 else 0)
+			var cart_body: Sprite2D = cart.get_node("Body")
+			Bank.apply(cart_body, "cart_t%d" % tier, heading)
+			# The cart model is 0.46 tiles ahead of the worker, with its deck
+			# centred another 0.10 tiles forward and 0.25 tiles above ground.
+			var cart_tile := tile + direction * 0.56
+			var cart_lift := PLATFORM_LIFT if Rect2(WorldGen.PLATFORM_RECT).has_point(cart_tile) else 0.0
+			cart.position = screen_dir * 0.56
+			cart_body.position = -screen_dir * 0.10 + Vector2(0, -cart_lift * Iso.Z_UNIT)
 			var cart_load: Sprite2D = cart.get_node("Load")
 			cart_load.visible = worker.carry_qty > 0
 			if worker.carry_qty > 0:
-				Bank.apply(cart_load, "carry_" + worker.carry_item, heading / 2)
+				Bank.apply_load(cart_load, worker.carry_item, heading)
+				cart_load.position = Vector2(0, -(cart_lift + 0.25) * Iso.Z_UNIT)
 			load.visible = false
 		else:
 			cart.visible = false
 			load.visible = worker.carry_qty > 0
 			if load.visible:
-				Bank.apply(load, "carry_" + worker.carry_item, heading / 2)
-				load.position = screen_dir * 0.2 + Vector2(0, -0.42 * Iso.Z_UNIT)
-				node.move_child(load, node.get_child_count() - 1 if screen_dir.y >= -0.1 else 0)
+				Bank.apply_load(load, worker.carry_item, heading)
+				load.position = screen_dir * 0.2 + Vector2(0, -(lift + 0.42) * Iso.Z_UNIT)
+				person.move_child(load, -1 if screen_dir.y >= -0.1 else 0)
 
 
 func _make_worker_node() -> Node2D:
 	var node := Node2D.new()
+	node.y_sort_enabled = true
 	var cart := Node2D.new()
 	cart.name = "Cart"
 	var cart_body := Sprite2D.new()
@@ -870,15 +902,17 @@ func _make_worker_node() -> Node2D:
 	cart.add_child(cart_body)
 	var cart_load := Sprite2D.new()
 	cart_load.name = "Load"
-	cart_load.position = Vector2(4, -0.32 * Iso.Z_UNIT)
 	cart.add_child(cart_load)
 	node.add_child(cart)
+	var person := Node2D.new()
+	person.name = "Person"
+	node.add_child(person)
 	var body := Sprite2D.new()
 	body.name = "Body"
-	node.add_child(body)
+	person.add_child(body)
 	var load := Sprite2D.new()
 	load.name = "Load"
-	node.add_child(load)
+	person.add_child(load)
 	_objects.add_child(node)
 	return node
 
