@@ -6,6 +6,7 @@ const Sim = preload("res://scripts/sim/sim.gd")
 const STALLS := [Sim.Status.WAIT_INPUT, Sim.Status.OUTPUT_FULL, Sim.Status.NO_STAFF, Sim.Status.NO_RESOURCE]
 
 enum Tone { GOOD, NOTE, WARN }
+enum Supplier { BUILDING, OFF, PAUSED, EMPTY, STAFFED }
 
 
 static func item_name(sim: Sim, item: String) -> String:
@@ -13,7 +14,31 @@ static func item_name(sim: Sim, item: String) -> String:
 
 
 static func facility_name(sim: Sim, facility: Sim.Facility) -> String:
-	return sim.data.facilities[facility.type]["name"]
+	var name: String = sim.data.facilities[facility.type]["name"]
+	for other: Sim.Facility in sim.facilities.values():
+		if other.type == facility.type and other.id != facility.id:
+			return "%s No. %d" % [name, facility.id]
+	return name
+
+
+## A second Ada gets her own initial. Hiring more people later never changes
+## an existing initial, and save files keep the original first names.
+static func worker_name(sim: Sim, worker: Sim.Worker) -> String:
+	var shared := false
+	var earlier := 0
+	for other: Sim.Worker in sim.workers:
+		if other.name == worker.name and other.id != worker.id:
+			shared = true
+			if other.id < worker.id:
+				earlier += 1
+	if not shared:
+		return worker.name
+	var alphabet := "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+	if earlier >= alphabet.length():
+		return "%s %d" % [worker.name, worker.id]
+	# Step through all 26 initials before repeating, starting at a different letter for each name.
+	var initial := (worker.name.unicode_at(0) + 11 * earlier) % alphabet.length()
+	return "%s %s." % [worker.name, alphabet[initial]]
 
 
 static func producers(sim: Sim, item: String) -> Array:
@@ -43,6 +68,8 @@ static func shares(facility: Sim.Facility) -> Dictionary:
 
 
 static func has_stalled(facility: Sim.Facility, delay: float = 4.0) -> bool:
+	if facility.status == Sim.Status.NO_STAFF and not facility.staff.is_empty():
+		return false
 	var duration := facility.input_wait_for if facility.status == Sim.Status.WAIT_INPUT else facility.blocked_for
 	return facility.built and not facility.paused and facility.status in STALLS and duration > delay
 
@@ -65,85 +92,137 @@ static func explain(sim: Sim, facility: Sim.Facility) -> Dictionary:
 	var making := ""
 	if facility.recipe != "":
 		making = item_name(sim, sim.data.recipes[facility.recipe]["outputs"].keys()[0])
+	if facility.paused:
+		return {"headline": "Paused", "cause": "The crew is standing by.", "action": "Resume to start work again.", "tone": Tone.NOTE}
+	if facility.enabled.is_empty() and facility.progress <= 0.0 and facility.status != Sim.Status.UPGRADING:
+		for recipe in def["recipes"]:
+			if sim.recipe_unlocked(recipe):
+				return {"headline": "No product selected", "cause": "All the recipes here are switched off.",
+					"action": "Choose what to make under Products.", "tone": Tone.NOTE}
+		return {"headline": "Waiting for plans", "cause": "No recipes are available here yet.", "action": "", "tone": Tone.NOTE}
 	match facility.status:
 		Sim.Status.UPGRADING:
 			return {"headline": "Upgrading", "cause": "The crew is fitting the new equipment.", "action": "", "tone": Tone.NOTE}
 		Sim.Status.PAUSED:
-			return {"headline": "Paused", "cause": "You paused this building.", "action": "Resume it to start work again.", "tone": Tone.NOTE}
+			return {"headline": "Ready to resume", "cause": "Work will resume when the clock starts.", "action": "", "tone": Tone.NOTE}
 		Sim.Status.WORKING:
 			if def["kind"] == "gather":
 				return {"headline": "Felling timber", "cause": "Loggers are cutting mature trees nearby.", "action": "", "tone": Tone.GOOD}
 			return {"headline": "Making " + making, "cause": "", "action": "", "tone": Tone.GOOD}
 		Sim.Status.STAFF_AWAY:
-			return {"headline": "Crew is fetching materials", "cause": "Everyone else is busy, so the crew carries its own stock.",
-				"action": "Hire a worker to keep a hauler free.", "tone": Tone.NOTE}
+			return {"headline": "Crew on the way", "cause": "The crew will start once they reach the bench.",
+				"action": "", "tone": Tone.NOTE}
 		Sim.Status.NO_STAFF:
+			if not facility.staff.is_empty():
+				return {"headline": "Crew assigned", "cause": "The crew will start once they arrive.", "action": "", "tone": Tone.NOTE}
 			if facility.staff_target == 0:
-				return {"headline": "No one works here", "cause": "No workers are assigned.", "action": "Tap + under Workers.", "tone": Tone.WARN}
+				var action := "Tap + under Workers." if sim.free_workers() > 0 else "Move a worker from another building or hire someone."
+				return {"headline": "No crew assigned", "cause": "", "action": action, "tone": Tone.WARN}
 			return {"headline": "Waiting for a worker", "cause": "Every worker already has a post.",
 				"action": "Hire someone, or take a worker from another building.", "tone": Tone.WARN}
 		Sim.Status.TARGET_MET:
-			return {"headline": "Idle: stock targets met", "cause": "Nothing it makes is needed right now.",
-				"action": "Accept more orders, raise a stock target, or move its workers elsewhere.", "tone": Tone.NOTE}
+			return {"headline": "Stock targets met", "cause": "The crew can lend a hand elsewhere.",
+				"action": "Take another order or raise a target in Stock.", "tone": Tone.NOTE}
 		Sim.Status.NO_RESOURCE:
 			return {"headline": "No grown trees in reach", "cause": "The loggers have cut everything within reach. Saplings take about five minutes to grow.",
 				"action": "Build another camp beside untouched forest.", "tone": Tone.WARN}
 		Sim.Status.OUTPUT_FULL:
-			var cause := "Finished %s are piling up faster than they are collected." % making
-			var action := "Hire workers to haul, or switch this building to another product."
-			if sim.store_room(_main_output(sim, facility)) <= 0:
-				cause = "The warehouse has no room left for %s." % making
-				action = "Accept an order that uses them, or upgrade the warehouse."
-			return {"headline": "Output yard full", "cause": cause, "action": action, "tone": Tone.WARN}
+			var pile := ""
+			for item in facility.outbuf:
+				if def["products"].has(item) and facility.outbuf[item] > facility.outbuf.get(pile, 0):
+					pile = item
+			var cause := "The crew needs room to set down the next batch."
+			var action := "Free up a worker to haul finished goods."
+			if pile != "" and sim.store_room(pile) <= 0:
+				cause = "The warehouse has no room left for %s." % item_name(sim, pile)
+				action = "Take an order that uses this stock."
+				if sim.store().tier < sim.data.facilities[sim.store().type]["tiers"].size():
+					action += " You can also upgrade the warehouse."
+			return {"headline": "Output yard full", "cause": cause, "action": action, "item": pile, "tone": Tone.WARN}
 		Sim.Status.WAIT_INPUT:
 			var item := facility.wait_item
 			var name := item_name(sim, item)
-			if sim.branch_cargo.get(item, 0) > 0 and sim.branch_leg == 2:
-				return {"headline": "Waiting for " + name, "cause": "The incoming train is carrying the next load.",
-					"action": "Haulers can collect the load when it reaches Riverbend.", "tone": Tone.NOTE}
-			if sim.siding_stock.get(item, 0) > 0 and sim.stock.get(item, 0) <= 0:
-				return {"headline": "Waiting for " + name, "cause": "The next load is at the Iron Hills siding.",
-					"action": "Choose a freight priority in Valley Railway.", "tone": Tone.NOTE}
 			var stopped := has_stalled(facility)
 			var delivery_tone := Tone.WARN if stopped else Tone.NOTE
 			if facility.incoming.get(item, 0) > 0:
-				return {"headline": "Waiting for " + name, "cause": "The next load is assigned to a hauler.",
+				return {"headline": "Waiting for " + name, "cause": "A hauler has the next delivery booked.",
 					"action": "", "tone": delivery_tone}
+			if (facility.type == "orchard" and item == "crates" and sim.flags.has("siding")
+					and sim.route_mode != "ore" and sim.siding_stock.get(item, 0) == 0):
+				if sim.branch_cargo.get(item, 0) > 0 and sim.branch_leg == 1:
+					return {"headline": "Waiting for crates", "cause": "The branch train is bringing empty crates to the orchard.",
+						"action": "Haulers can collect them at the siding.", "tone": Tone.NOTE}
+				if sim.stock.get(item, 0) > sim.stock_reserved.get(item, 0):
+					return {"headline": "Waiting for crates", "cause": "Empty crates are ready for the next branch train.",
+						"action": "Choose Orchard service in Valley to send more per trip." if sim.route_mode == "mixed" else "", "tone": Tone.NOTE}
+			if sim.branch_cargo.get(item, 0) > 0 and sim.branch_leg == 2 and sim.stock.get(item, 0) <= 0:
+				return {"headline": "Waiting for " + name, "cause": "The incoming train is carrying the next load.",
+					"action": "Haulers can collect the load when it reaches Riverbend.", "tone": Tone.NOTE}
+			if sim.siding_stock.get(item, 0) > 0 and sim.stock.get(item, 0) <= 0 and sim._branch_takes(item):
+				return {"headline": "Waiting for " + name, "cause": "The next load is at the Iron Hills siding.",
+					"action": "Choose a freight priority in Valley.", "tone": Tone.NOTE}
 			if sim.available(item) > 0:
-				return {"headline": "Waiting for " + name, "cause": "There are %s in stock for a hauler to deliver." % name,
-					"action": "Hire a worker, or set this building's priority to High." if stopped else "", "tone": delivery_tone}
-			var makers := producers(sim, item)
-			var built := false
-			var enabled := false
-			var paused := false
-			var recipes := sim.data.recipes_for(item)
-			for other: Sim.Facility in sim.facilities.values():
-				if other.built and makers.has(facility_name(sim, other)):
-					built = true
-					for recipe in other.enabled:
-						if recipes.has(recipe) and sim.recipe_unlocked(recipe):
-							if other.paused:
-								paused = true
-							else:
-								enabled = true
-			if not built:
-				return {"headline": "Waiting for " + name, "cause": "Nothing in the valley makes %s yet." % name,
-					"action": "Build a %s." % " or ".join(makers), "tone": Tone.WARN}
-			if not enabled:
-				if paused:
-					return {"headline": "Waiting for " + name, "cause": "The shop assigned to make it is paused.",
-						"action": "Resume production at the %s." % makers[0], "tone": Tone.WARN}
-				return {"headline": "Waiting for " + name, "cause": "No working shop has this recipe switched on.",
-					"action": "Open the %s and choose a recipe for %s." % [makers[0], name], "tone": Tone.WARN}
-			return {"headline": "Waiting for " + name, "cause": "Your %s cannot keep up." % " and ".join(makers),
-				"action": "Give the %s more workers, upgrade it, or build another." % makers[0], "tone": Tone.WARN}
+				var action := "Raise this building’s priority." if facility.priority < 2 else "Free up a worker to haul."
+				return {"headline": "Waiting for " + name, "cause": "The next delivery still needs a hauler.",
+					"action": action if stopped else "", "tone": delivery_tone}
+			return _supply_advice(sim, facility, item)
 	return {"headline": "", "cause": "", "action": "", "tone": Tone.NOTE}
 
 
-static func _main_output(sim: Sim, facility: Sim.Facility) -> String:
-	if facility.recipe == "":
-		return ""
-	return sim.data.recipes[facility.recipe]["outputs"].keys()[0]
+## Prefer a working supplier. If none can run, point at the specific shop to fix.
+static func _supply_advice(sim: Sim, facility: Sim.Facility, item: String) -> Dictionary:
+	var name := item_name(sim, item)
+	var info := {"headline": "Waiting for " + name, "cause": "", "action": "", "tone": Tone.WARN}
+	var supplier: Sim.Facility
+	var best := -1
+	for recipe in sim.data.recipes_for(item):
+		for other: Sim.Facility in sim.facilities.values():
+			if not sim.data.facilities_for(recipe).has(other.type):
+				continue
+			var rank := Supplier.BUILDING
+			if other.built:
+				rank = Supplier.OFF
+				if other.enabled.has(recipe) and sim.recipe_unlocked(recipe):
+					rank = Supplier.EMPTY if other.staff.is_empty() else Supplier.STAFFED
+					if other.paused:
+						rank = Supplier.PAUSED
+			if rank > best:
+				best = rank
+				supplier = other
+	if not supplier:
+		info["cause"] = "Nothing in the valley makes %s yet." % name
+		info["action"] = "Build a %s." % " or ".join(producers(sim, item))
+		return info
+	var shop := facility_name(sim, supplier)
+	if supplier != facility:
+		info["supplier"] = supplier.id
+	match best:
+		Supplier.BUILDING:
+			info["cause"] = "%s is still under construction." % shop
+			info["action"] = "Check which materials the builders still need."
+		Supplier.OFF:
+			info["cause"] = "No shop has this recipe switched on."
+			info["action"] = "Choose %s under Products at %s." % [name, shop]
+		Supplier.PAUSED:
+			info["cause"] = "Production at %s is paused." % shop
+			info["action"] = "Resume work there."
+		Supplier.EMPTY:
+			info["cause"] = "%s has no crew." % shop
+			info["action"] = "Assign a worker there."
+		Supplier.STAFFED:
+			if supplier == facility:
+				info["cause"] = "This shop also makes %s." % name
+				info["action"] = "Keep the recipe on and raise its target in Stock."
+			elif supplier.status == Sim.Status.WAIT_INPUT:
+				info["cause"] = "%s needs %s first." % [shop, item_name(sim, supplier.wait_item)]
+				info["action"] = "Follow that ingredient in Stock."
+			elif supplier.status == Sim.Status.NO_RESOURCE:
+				info["cause"] = "%s has no grown trees in reach." % shop
+				info["action"] = "Wait for saplings to grow or open another camp."
+			else:
+				info["cause"] = "%s hasn’t caught up yet." % shop
+				info["action"] = "Add a worker there." if supplier.staff.size() < sim.max_staff(supplier) else "Check the queue there or open another shop."
+	return info
 
 
 static func _site(sim: Sim, facility: Sim.Facility) -> Dictionary:

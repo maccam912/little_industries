@@ -38,16 +38,24 @@ func _run() -> void:
 	game._close_modal()
 	await _frames(12)
 	_expect(game.sim.time > 0.0, "Time runs once the introduction is closed.")
+	await _controls(game)
 
 	var money: int = game.sim.money
 	game.open_panel("build")
 	_expect(game._sheet.visible and game.panel_name == "build", "Build opens its panel.")
 	game.begin_place("forestry")
 	_expect(game.placing == "forestry" and not game._place_confirm.disabled, "Placement starts on a valid spot.")
+	var tile: Vector2i = game._ghost_origin()
+	var trees: int = game.sim.trees_in_reach("forestry", tile)
+	game.sim.tree_growth[tile.y * Sim.W + tile.x] = 1.0
+	_expect(trees > 0 and game.sim.trees_in_reach("forestry", tile) == trees, "The camp preview excludes the trees cleared for its yard.")
 	game._confirm_place()
 	_expect(_count(game.sim, "forestry") == 1, "Confirming places a Forestry camp.")
 	_expect(game.sim.money == money - 110, "Placing a building pays its cost.")
+	_expect(game._goal_show.text == "Visit site", "The ticket follows construction progress.")
 	var camp := _first(game.sim, "forestry")
+	game._show_goal()
+	_expect(game.panel_name == "facility" and game.panel_arg == camp, "Show me visits the existing construction site instead of suggesting another camp.")
 	game.inspect_facility(camp)
 	_expect(game.panel_name == "facility" and game._sheet_content.title() == "Forestry camp", "Inspecting a building opens its panel.")
 	game.close_panel()
@@ -140,6 +148,51 @@ func _run() -> void:
 	if _failures == 0:
 		print("Smoke checks passed: title, new game, building, panels, views, menu, save, restore and settings.")
 	quit(1 if _failures else 0)
+
+
+func _controls(game: Control) -> void:
+	var ticket_height: float = game._goal_card.size.y
+	await _touch(game._goal_fold.get_global_rect().get_center())
+	await _frames(4)
+	_expect(game._goal_card.size.y < ticket_height and game._goal_show.visible, "Folding the ticket leaves Show me available.")
+	await _touch(game._goal_fold.get_global_rect().get_center())
+	await _touch(game._goal_show.get_global_rect().get_center())
+	await _frames(5)
+	_expect(game.panel_name == "build", "Show me opens the first building plan.")
+	var focus: Vector2 = game.world.focus
+	game._sheet_body.scroll_vertical = 120
+	var scroll: int = game._sheet_body.scroll_vertical
+	game.begin_place("forestry")
+	var spot: Vector2i = game._ghost_origin()
+	for turn in 4:
+		game._rotate(1)
+		_expect(game._ghost_origin() == spot, "Turning the view keeps the selected building site.")
+	game.handle_back()
+	await _frames(4)
+	_expect(game.panel_name == "build" and game.world.focus.is_equal_approx(focus), "Cancel returns to the catalogue and the original view.")
+	_expect(scroll > 0 and game._sheet_body.scroll_vertical == scroll, "Cancel restores the catalogue scroll position.")
+	game.close_panel()
+	game.set_speed(3)
+	var pause: Button = game._speed_buttons[0]
+	await _touch(pause.get_global_rect().get_center())
+	_expect(game.speed_index == 0, "Pause stops the clock.")
+	await _touch(pause.get_global_rect().get_center())
+	_expect(game.speed_index == 3, "A second tap restores 5×.")
+	game.set_speed(1)
+	game.open_panel("workers")
+	await create_timer(0.25).timeout
+	var worker: Sim.Worker = game.sim.workers[0]
+	var follow: Button = game._sheet_content._rows[worker.id].button
+	await _touch(follow.get_global_rect().get_center())
+	_expect(game.world.following_worker == worker.id and not game._sheet.visible, "Tap a worker to follow them.")
+	game.world.pan(Vector2(0, 12))
+	_expect(game.world.following_worker == 0, "Dragging stops worker tracking.")
+	game._home()
+	game.menu_requested.emit()
+	_press("Watch")
+	_expect(game.watching and not game._hud.visible and not game.world.annotations.visible, "Watch the valley hides the HUD and status bubbles.")
+	await _touch(game.size * 0.5)
+	_expect(not game.watching and game._hud.visible and game.world.annotations.visible and game.panel_name == "", "One tap brings back the controls without opening a building.")
 
 
 func _open_title() -> bool:

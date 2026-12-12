@@ -2,6 +2,7 @@ extends "res://scripts/ui/panel_base.gd"
 ## Choose return freight, inspect the last delivery, and commission the valley's own engine.
 
 var _routes := {}
+var _timetable: Label
 var _manifest: Label
 var _last: Label
 var _yard: Label
@@ -18,8 +19,12 @@ func build() -> void:
 		_engine_shed()
 	var route := UI.panel("Paper")
 	var dispatch := UI.vbox(5)
-	dispatch.add_child(UI.label("Branch freight", "InkTitle", 26))
-	dispatch.add_child(UI.label("The return service brings goods from the far bank back to your depot.", "Ink", 17, true))
+	var title := UI.hbox(8)
+	title.add_child(UI.icon_image("train", 28, UI.INK))
+	title.add_child(UI.label("Riverbend    –    Iron Hills", "InkTitle", 26, true))
+	dispatch.add_child(title)
+	_timetable = UI.label("", "Ink", 18, true)
+	dispatch.add_child(_timetable)
 	_manifest = UI.label("", "Ink", 17, true)
 	_last = UI.label("", "InkMuted", 16, true)
 	_yard = UI.label("", "InkMuted", 16, true)
@@ -31,8 +36,11 @@ func build() -> void:
 	var branch_ride := UI.button("Ride the branch train", "", "train", UI.SMALL_TAP)
 	branch_ride.pressed.connect(_ride.bind(true))
 	add_child(branch_ride)
-	section("Freight assignment")
-	var choices := {"mixed": ["Mixed freight", "Send ore, fuel and apples to the siding. Share the load among the goods waiting there."], "ore": ["Mineral wagons", "Load minerals first. Spare wagon space can carry waiting apples."]}
+	section("What should we bring home?")
+	var choices := {
+		"mixed": ["Mixed freight", "Share the wagons evenly between goods at the siding."],
+		"ore": ["Mineral wagons", "Load ore and coal first. Leave empty crates in Riverbend."],
+	}
 	if sim.chapter_number() >= 3:
 		choices["orchard"] = ["Orchard service", "Take empty crates out, load apples first and fill spare space with minerals."]
 	for mode in choices:
@@ -74,15 +82,20 @@ func _engine_shed() -> void:
 	add_child(card)
 
 
-func _name_engine() -> void:
+func _name_engine() -> bool:
 	var ok := sim.cmd_name_locomotive(_engine_name.text)
 	_engine_name.text = sim.locomotive_name
 	_engine_name.release_focus()
-	game.command_feedback(ok, "stamp")
+	if ok:
+		game.command_feedback(true, "stamp")
+	else:
+		game.toast("Give the engine a name first.", "train")
+	return ok
 
 
 func _commission() -> void:
-	_name_engine()
+	if not _name_engine():
+		return
 	var ok := sim.cmd_commission_locomotive()
 	game.command_feedback(ok, "fanfare")
 	if ok:
@@ -109,12 +122,29 @@ func _cargo(items: Dictionary) -> String:
 	return ", ".join(list)
 
 
+func _timetable_text() -> String:
+	var clock := sim.branch_clock
+	match sim.branch_leg:
+		1:
+			return "Due at Iron Hills in " + UI.clock(Sim.RailTraffic.BRANCH_ARRIVAL - clock)
+		2:
+			if clock < Sim.RailTraffic.BRANCH_RETURN:
+				return "At the siding · leaves for home in " + UI.clock(Sim.RailTraffic.BRANCH_RETURN - clock)
+			return "Due back in Riverbend in " + UI.clock(Sim.RailTraffic.BRANCH_HOME - clock)
+	var until_departure := Sim.RailTraffic.BRANCH_DEPARTURE - clock
+	if sim.branch_leg == 3:
+		until_departure = Sim.DAY_LENGTH - sim.day_time + Sim.RailTraffic.BRANCH_DEPARTURE
+	return "Leaves Riverbend in " + UI.clock(until_departure)
+
+
 func update() -> void:
+	_timetable.text = _timetable_text()
 	var cargo := _cargo(sim.branch_cargo)
-	_manifest.text = "Aboard now · " + cargo if cargo != "" else "The wagons are empty · room for %d" % sim.branch_capacity()
+	_manifest.text = "Aboard now · " + cargo if cargo != "" else "Empty wagons · room for %d" % sim.branch_capacity()
 	var yard := _cargo(sim.siding_stock)
 	_yard.text = "At the siding · " + yard if yard != "" else "The siding is clear."
 	var last := _cargo(sim.branch_last_delivery)
-	_last.text = "Last delivery · " + last if last != "" else "The first return delivery is due."
+	_last.text = "Last delivery · " + last
+	_last.visible = last != ""
 	for mode in _routes:
 		_routes[mode].set_pressed_no_signal(mode == sim.route_mode)

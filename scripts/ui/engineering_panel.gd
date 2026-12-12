@@ -4,8 +4,10 @@ extends "res://scripts/ui/panel_base.gd"
 
 var _statuses := {}
 var _starts := {}
+var _materials := {}
 var _chapter := 0
 var _highlight := ""
+var _current := ""
 
 
 func _init(owner: Control, focus: Variant = null) -> void:
@@ -14,6 +16,15 @@ func _init(owner: Control, focus: Variant = null) -> void:
 	if plan.get("type") == "research":
 		_chapter = int(plan["chapter"])
 		_highlight = plan["id"]
+
+
+func save_ui_state() -> Dictionary:
+	return {"chapter": _chapter, "highlight": _highlight}
+
+
+func restore_ui_state(state: Dictionary) -> void:
+	_chapter = state.get("chapter", 0)
+	_highlight = state.get("highlight", "")
 
 
 func signature() -> String:
@@ -28,6 +39,12 @@ func signature() -> String:
 func build() -> void:
 	_statuses.clear()
 	_starts.clear()
+	_materials.clear()
+	_current = ""
+	for site: Sim.Site in sim.sites.values():
+		if site.kind == "research":
+			_current = site.contract
+			break
 	if _chapter == 0:
 		_chapter = sim.chapter_number()
 	if sim.count_facilities("drawing_office") == 0:
@@ -36,6 +53,11 @@ func build() -> void:
 			var place := UI.button("Place drawing office", "Primary", "build")
 			place.pressed.connect(game.begin_place.bind("drawing_office"))
 			add_child(place)
+	elif _current != "" and _current != _highlight:
+		var work := UI.button("At the drawing office · " + sim.data.contract_index[_current]["title"], "", "locate", UI.SMALL_TAP)
+		work.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		work.pressed.connect(game.open_panel.bind("engineering", _current))
+		add_child(work)
 	var choose := OptionButton.new()
 	choose.custom_minimum_size.y = UI.SMALL_TAP
 	for n in range(2, sim.data.chapters.size() + 1):
@@ -93,17 +115,22 @@ func _plan_card(plan: Dictionary) -> void:
 	if order.done:
 		box.add_child(UI.label("Proven in the valley", "MutedLabel", 16, true))
 	else:
-		var cost := int(plan.get("cost", 0))
-		var materials := []
+		var materials := HFlowContainer.new()
+		materials.add_theme_constant_override("h_separation", 6)
+		materials.add_theme_constant_override("v_separation", 4)
+		_materials[order.id] = {}
 		for item in plan["needs"]:
-			materials.append("%d %s" % [plan["needs"][item], Advisor.item_name(sim, item)])
-		box.add_child(UI.label(", ".join(materials), "InkMuted", 16, true))
+			var trace := UI.button("%d %s" % [plan["needs"][item], Advisor.item_name(sim, item)], "PaperButton", "locate", UI.SMALL_TAP)
+			trace.pressed.connect(game.open_panel.bind("supply", item))
+			materials.add_child(trace)
+			_materials[order.id][item] = trace
+		box.add_child(materials)
 		if order.active:
 			var progress := UI.label("", "Ink", 16, true)
 			box.add_child(progress)
 			_statuses[plan["id"]] = progress
 		elif order.unlocked and sim.count_facilities("drawing_office") > 0:
-			var make := UI.button("Build prototype" + (" · " + UI.money(cost) if cost else ""), "Primary", "", UI.SMALL_TAP)
+			var make := UI.button("", "Primary", "", UI.SMALL_TAP)
 			make.pressed.connect(_begin.bind(plan["id"]))
 			box.add_child(make)
 			_starts[plan["id"]] = make
@@ -149,25 +176,23 @@ func _begin(id: String) -> void:
 
 
 func update() -> void:
-	var current := ""
-	for site: Sim.Site in sim.sites.values():
-		if site.kind == "research":
-			current = sim.data.contract_index[site.contract]["title"]
-			break
 	for id in _starts:
 		var button: Button = _starts[id]
-		button.disabled = current != "" or sim.money < int(sim.data.contract_index[id].get("cost", 0))
-		if current != "":
-			button.text = "Drawing office occupied"
+		var cost := int(sim.data.contract_index[id].get("cost", 0))
+		button.disabled = _current != "" or sim.money < cost
+		if _current != "":
+			button.text = "Drawing office busy"
+		elif sim.money < cost:
+			button.text = "Need %s more" % UI.money(cost - sim.money)
+		else:
+			button.text = "Build prototype" + (" · " + UI.money(cost) if cost else "")
 	for id in _statuses:
 		var site: Sim.Site = sim.sites.get(sim.orders[id].site)
 		if site == null:
 			continue
-		var missing := Advisor.site_missing(sim, site)
-		if missing.is_empty():
+		for item in site.needs:
+			_materials[id][item].text = "%d/%d %s" % [site.delivered.get(item, 0), site.needs[item], Advisor.item_name(sim, item)]
+		if Advisor.site_missing(sim, site).is_empty():
 			_statuses[id].text = "Testing prototype · %d%%" % roundi(100.0 * site.labor_done / maxf(site.labor, 1))
 		else:
-			var parts := []
-			for item in missing:
-				parts.append("%d %s" % [missing[item], Advisor.item_name(sim, item)])
-			_statuses[id].text = "Awaiting " + ", ".join(parts)
+			_statuses[id].text = "Collecting parts · tap a part to trace it."

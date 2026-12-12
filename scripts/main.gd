@@ -3,6 +3,7 @@ extends Control
 
 const Sim = preload("res://scripts/sim/sim.gd")
 const GameScreen = preload("res://scripts/game/game_screen.gd")
+const UI = preload("res://scripts/ui/ui.gd")
 
 enum Screen { TITLE, GAME, PAUSE, SETTINGS, CONFIRM }
 
@@ -29,6 +30,14 @@ var _playing := false
 
 
 func _ready() -> void:
+	theme = UI.theme()
+	for button: Button in %SafeArea.find_children("*", "Button", true, false):
+		button.add_theme_font_size_override("font_size", 23)
+	%Continue.icon = UI.icon("play")
+	%NewGame.icon = UI.icon("build")
+	%Resume.icon = UI.icon("play")
+	%Watch.icon = UI.icon("valley")
+	%DepotSummary.add_theme_stylebox_override("normal", UI.enamel(UI.ENAMEL_DARK, 9))
 	%Quit.visible = not OS.has_feature("mobile")
 	%OrientationRow.visible = OS.has_feature("mobile")
 	for option in LocalData.ORIENTATIONS:
@@ -38,6 +47,7 @@ func _ready() -> void:
 	%TitleSettings.pressed.connect(_open_settings)
 	%Quit.pressed.connect(_quit)
 	%Resume.pressed.connect(_show.bind(Screen.GAME))
+	%Watch.pressed.connect(_watch_valley)
 	%SaveGame.pressed.connect(_save_game)
 	%PauseSettings.pressed.connect(_open_settings)
 	%ReturnToTitle.pressed.connect(_save_and_return)
@@ -54,6 +64,11 @@ func _ready() -> void:
 	_update_layout()
 	resized.connect(_update_safe_area)
 	_return_to_title()
+
+
+func _watch_valley() -> void:
+	_show(Screen.GAME)
+	game.watch_valley()
 
 
 func _notification(what: int) -> void:
@@ -106,7 +121,7 @@ func _show(screen: Screen) -> void:
 	settings.visible = screen == Screen.SETTINGS
 	confirm.visible = screen == Screen.CONFIRM
 	shade.visible = screen != Screen.GAME
-	shade.color.a = 0.62 if screen in [Screen.TITLE, Screen.CONFIRM] else 0.5
+	shade.color.a = 0.23 if screen == Screen.TITLE else 0.52
 	game.visible = true
 	game.suspended = screen != Screen.GAME and _playing
 	game.set_hud_visible(screen != Screen.TITLE and screen != Screen.CONFIRM and _playing)
@@ -135,20 +150,28 @@ func _return_to_title() -> void:
 	_playing = false
 	var saved := LocalData.load_depot()
 	continue_button.disabled = saved.is_empty()
-	continue_button.theme_type_variation = &"" if continue_button.disabled else &"PrimaryButton"
-	new_game_button.theme_type_variation = &"PrimaryButton" if continue_button.disabled else &""
 	title_status.text = ""
+	title_status.hide()
 	if continue_button.disabled and LocalData.depot_exists():
-		title_status.text = "The saved depot could not be loaded."
+		_title_error("The saved depot could not be loaded.")
 	var sim := Sim.new()
 	if saved.is_empty() or not sim.load_state(saved["sim"]):
 		sim = Sim.new()
 		sim.new_game(NEW_GAME_SEED)
 		if not saved.is_empty():
 			continue_button.disabled = true
-			title_status.text = "The saved depot could not be loaded."
+			_title_error("The saved depot could not be loaded.")
+	continue_button.visible = not continue_button.disabled
+	new_game_button.theme_type_variation = &"Primary" if continue_button.disabled else &""
+	%DepotSummary.visible = continue_button.visible
+	%DepotSummary.text = "Day %d  ·  %s" % [sim.day, sim.data.chapters[sim.chapter_number() - 1]["title"]]
 	game.start_attract(sim, int(saved.get("view", 0)))
 	_show(Screen.TITLE)
+
+
+func _title_error(message: String) -> void:
+	title_status.text = message
+	title_status.show()
 
 
 func _continue_game() -> void:
@@ -156,7 +179,7 @@ func _continue_game() -> void:
 	var sim := Sim.new()
 	if saved.is_empty() or not sim.load_state(saved["sim"]):
 		_return_to_title()
-		title_status.text = "The saved depot could not be loaded."
+		_title_error("The saved depot could not be loaded.")
 		return
 	_playing = true
 	game.start(sim, saved["view"], saved)
@@ -177,15 +200,15 @@ func _start_new_game() -> void:
 	game.start(sim, 0)
 	if LocalData.save_depot(game.state()) != OK:
 		_return_to_title()
-		title_status.text = "Could not create the depot save."
+		_title_error("Could not create the depot save.")
 		return
 	_show(Screen.GAME)
 	game.show_intro()
 
 
 func _autosave() -> void:
-	if _playing:
-		LocalData.save_depot(game.state())
+	if _playing and LocalData.save_depot(game.state()) != OK:
+		game.toast("Couldn’t save the depot. Free up space and try Save depot again.", "warning")
 
 
 func _save_game() -> void:
@@ -233,6 +256,7 @@ func _update_layout() -> void:
 	if window.content_scale_size != reference_size:
 		window.content_scale_size = reference_size
 	%TitleLayout.vertical = not wide
+	%TitleLayout.add_theme_constant_override("separation", 34 if wide else 72)
 	%SettingsActions.vertical = not wide
 	_update_safe_area()
 

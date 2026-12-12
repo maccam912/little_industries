@@ -8,6 +8,10 @@ const PRIORITIES := ["Low", "Normal", "High"]
 var kind := ""
 var target: Variant
 var _status_box: VBoxContainer
+var _last_status := {}
+var _batch: ProgressBar
+var _trace: Button
+var _trace_item := ""
 var _staff_value: Label
 var _staff_note: Label
 var _staff_less: Button
@@ -16,15 +20,19 @@ var _output: Label
 var _busy: ProgressBar
 var _buffers: Label
 var _register: Label
+var _jobs_toggle: Button
+var _jobs_list: Label
 var _motor_button: Button
 var _motor_note: Label
 var _upgrade: Button
 var _upgrade_note: Label
 var _site_rows: Array = []
+var _site_id := 0
 var _labour: ProgressBar
 var _priority_buttons := []
 var _pause: Button
 var _demolish: Button
+var _keep: Button
 var _demolish_note: Label
 var _demolish_armed := false
 var _recipe_buttons := {}
@@ -57,11 +65,10 @@ func signature() -> String:
 			var facility: Sim.Facility = sim.facilities.get(target)
 			if facility == null:
 				return "gone"
-			var enabled := ",".join(facility.enabled)
 			var unlocked := []
 			for recipe in sim.data.facilities[facility.type].get("recipes", []):
 				unlocked.append(int(sim.recipe_unlocked(recipe)))
-			return "%d/%d/%d/%s/%s/%d/%d" % [facility.tier, int(facility.built), facility.site, enabled, str(unlocked), int(facility.motorized), sim.power_capacity()]
+			return "%d/%d/%d/%s/%d/%d" % [facility.tier, int(facility.built), facility.site, str(unlocked), int(facility.motorized), sim.power_capacity()]
 		"lot":
 			var contract := _lot_contract()
 			var order: Sim.Order = sim.orders.get(contract.get("id", ""))
@@ -80,6 +87,10 @@ func build() -> void:
 	_recipe_buttons.clear()
 	_priority_buttons.clear()
 	_site_rows.clear()
+	_last_status = {}
+	_site_id = 0
+	_batch = null
+	_trace = null
 	_upgrade = null
 	_staff_value = null
 	_output = null
@@ -88,6 +99,7 @@ func build() -> void:
 	_motor_note = null
 	_pause = null
 	_demolish = null
+	_demolish_armed = false
 	_labour = null
 	match kind:
 		"facility":
@@ -120,11 +132,13 @@ func _build_facility() -> void:
 	var about := UI.vbox(4)
 	about.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if facility.built:
-		about.add_child(UI.label("Tier %d of %d · %s" % [facility.tier, def["tiers"].size(), sim.tier_def(facility)["name"]], "Strong", 17, true))
+		about.add_child(UI.label(sim.tier_def(facility)["name"], "Title", 23, true))
+		if def["tiers"].size() > 1:
+			about.add_child(UI.label("Tier %d of %d" % [facility.tier, def["tiers"].size()], "MutedLabel", 15))
 		about.add_child(UI.label(sim.tier_def(facility)["effect"], "MutedLabel", 16, true))
 	else:
 		about.add_child(UI.label("Under construction", "Strong", 17))
-	about.add_child(UI.label(def["blurb"], "MutedLabel", 15, true))
+		about.add_child(UI.label(def["blurb"], "MutedLabel", 15, true))
 	head.add_child(about)
 	add_child(head)
 
@@ -138,10 +152,9 @@ func _build_facility() -> void:
 	if not facility.built or facility.site != 0:
 		_site_block(sim.sites.get(facility.site))
 	if facility.built and def["kind"] == "store":
-		_store_block(facility)
-	if facility.built and def["kind"] == "maker" and sim.power_capacity() > 0:
-		_motor_block(facility)
+		_store_block()
 	if facility.built and sim.max_staff(facility) > 0:
+		_work_controls()
 		_staff_block()
 	if facility.built and def["kind"] == "maker":
 		_recipe_block(facility)
@@ -162,20 +175,20 @@ func _build_facility() -> void:
 		add_child(output)
 	if facility.built and def["kind"] == "maker":
 		_priority_block()
+		if sim.power_capacity() > 0:
+			_motor_block(facility)
 	if facility.built and def["tiers"].size() > 1:
 		_upgrade_block(facility)
 	if facility.built and sim.max_staff(facility) > 0:
-		section("Works register")
-		_register = UI.label("", "MutedLabel", 16, true)
-		add_child(_register)
+		_register_block()
 	if facility.id != sim.warehouse_id:
 		var tools := UI.hbox(8)
-		if facility.built and def["kind"] not in ["store", "office"]:
-			_pause = UI.button("", "", "pause", UI.SMALL_TAP)
-			_pause.pressed.connect(_toggle_pause)
-			tools.add_child(_pause)
-		tools.add_child(UI.spacer())
+		_keep = UI.button("Keep", "", "", UI.SMALL_TAP)
+		_keep.pressed.connect(_cancel_demolition)
+		tools.add_child(_keep)
 		_demolish = UI.button("Demolish", "Flat", "demolish", UI.SMALL_TAP)
+		_demolish.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_demolish.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_demolish.add_theme_color_override("font_color", UI.CLAY)
 		_demolish.add_theme_color_override("icon_normal_color", UI.CLAY)
 		_demolish.pressed.connect(_demolish_pressed)
@@ -185,13 +198,61 @@ func _build_facility() -> void:
 		add_child(_demolish_note)
 
 
-func _store_block(facility: Sim.Facility) -> void:
-	var card := UI.panel("Card")
-	var box := UI.vbox(4)
-	box.add_child(UI.label("Holds %d of each item. Haulers carry %d at a time." % [sim.store_capacity(), sim.carry_capacity()], "", 17, true))
-	box.add_child(UI.label("Every worker without a post hauls from here.", "MutedLabel", 15, true))
-	card.add_child(box)
-	add_child(card)
+func _work_controls() -> void:
+	var row := UI.hbox(8)
+	_pause = UI.button("", "", "pause", UI.SMALL_TAP)
+	_pause.pressed.connect(_toggle_pause)
+	row.add_child(_pause)
+	_trace = UI.button("", "", "stock", UI.SMALL_TAP)
+	_trace.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_trace.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_trace.pressed.connect(_trace_product)
+	row.add_child(_trace)
+	add_child(row)
+
+
+func _trace_product() -> void:
+	if _trace_item.is_empty():
+		game.open_panel("stock")
+	else:
+		game.open_panel("supply", _trace_item)
+
+
+func _update_status(facility: Sim.Facility) -> void:
+	var info := Advisor.explain(sim, facility)
+	if info != _last_status:
+		_last_status = info
+		UI.clear(_status_box)
+		var card := status_card(info)
+		_batch = null
+		var supplier: Sim.Facility = sim.facilities.get(info.get("supplier", 0))
+		if supplier:
+			var visit := UI.button("Visit " + Advisor.facility_name(sim, supplier), "", "locate", UI.SMALL_TAP)
+			visit.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			visit.pressed.connect(game.inspect_facility.bind(supplier.id, true))
+			card.get_child(0).add_child(visit)
+		if facility.status == Sim.Status.WORKING and not facility.paused and sim.data.facilities[facility.type]["kind"] == "maker":
+			_batch = UI.progress(facility.progress, "ProgressBrass", 7)
+			card.get_child(0).add_child(_batch)
+		_status_box.add_child(card)
+		_pass_pointer(_status_box)
+	if _batch:
+		_batch.value = facility.progress
+	if _trace:
+		_trace_item = info.get("item", "")
+		if facility.status == Sim.Status.WAIT_INPUT:
+			_trace_item = facility.wait_item
+		elif _trace_item.is_empty() and facility.recipe != "" and (facility.progress > 0.0 or facility.enabled.has(facility.recipe)):
+			_trace_item = sim.data.recipes[facility.recipe]["outputs"].keys()[0]
+		_trace.text = "Check stock" if _trace_item.is_empty() else "Trace " + Advisor.item_name(sim, _trace_item)
+
+
+func _store_block() -> void:
+	var stock := UI.button("Check stock", "", "stock", UI.SMALL_TAP)
+	stock.pressed.connect(game.open_panel.bind("stock"))
+	add_child(stock)
+	if sim.flags.has("tipper"):
+		add_child(UI.label("With tippers, haulers carry %d at a time." % sim.carry_capacity(), "MutedLabel", 16, true))
 
 
 func _staff_block() -> void:
@@ -233,16 +294,15 @@ func _recipe_block(facility: Sim.Facility) -> void:
 	var card := UI.panel("Card")
 	var box := UI.vbox(6)
 	box.add_child(UI.label("Products", "Strong", 18))
-	box.add_child(UI.label("Switched-on products take turns, one batch each. Products at their target are skipped.", "MutedLabel", 15, true))
+	box.add_child(UI.label("The crew makes one batch of each ticked product in turn, skipping any at their target.", "MutedLabel", 15, true))
 	var alternatives := []
 	var flow := HFlowContainer.new()
 	flow.add_theme_constant_override("h_separation", 8)
 	flow.add_theme_constant_override("v_separation", 8)
 	for recipe in recipes:
 		var item: String = sim.data.recipes[recipe]["outputs"].keys()[0]
-		var button := Button.new()
+		var button := UI.button("", "", "", UI.SMALL_TAP)
 		button.toggle_mode = true
-		button.custom_minimum_size = Vector2(0, UI.SMALL_TAP)
 		button.text = sim.data.items[item]["name"]
 		if outputs[item] > 1:
 			var method: Dictionary = sim.data.recipes[recipe]
@@ -254,13 +314,7 @@ func _recipe_block(facility: Sim.Facility) -> void:
 			button.tooltip_text = formula
 			if sim.recipe_unlocked(recipe):
 				alternatives.append(formula)
-		button.icon = Bank.icon(item)
-		button.expand_icon = true
-		button.add_theme_constant_override("icon_max_width", 30)
-		button.add_theme_color_override("icon_normal_color", Color.WHITE)
-		button.add_theme_color_override("icon_pressed_color", Color.WHITE)
-		button.add_theme_color_override("icon_hover_color", Color.WHITE)
-		button.add_theme_color_override("icon_hover_pressed_color", Color.WHITE)
+		button.add_theme_constant_override("icon_max_width", 22)
 		if not sim.recipe_unlocked(recipe):
 			button.disabled = true
 			button.icon = UI.icon("lock")
@@ -268,7 +322,7 @@ func _recipe_block(facility: Sim.Facility) -> void:
 		else:
 			button.button_pressed = facility.enabled.has(recipe)
 			button.toggled.connect(_toggle_recipe.bind(recipe))
-		var on := UI.box(Color("#3B5A4F"), 7, 10.0, UI.SAGE, 2)
+		var on := UI.box(UI.ENAMEL_DARK, 6, 10.0, UI.SAGE, 2)
 		button.add_theme_stylebox_override("pressed", on)
 		button.add_theme_stylebox_override("hover_pressed", on)
 		flow.add_child(button)
@@ -321,13 +375,42 @@ func _change_drive() -> void:
 	refresh()
 
 
+func _register_block() -> void:
+	var paper := UI.panel("Paper")
+	var box := UI.vbox(6)
+	box.add_child(UI.label("Works register", "InkTitle", 22))
+	_register = UI.label("", "Ink", 17, true)
+	box.add_child(_register)
+	_jobs_toggle = UI.button("Show deliveries", "PaperButton", "orders", UI.SMALL_TAP)
+	_jobs_toggle.toggle_mode = true
+	_jobs_toggle.toggled.connect(_toggle_deliveries)
+	box.add_child(_jobs_toggle)
+	_jobs_list = UI.label("", "InkMuted", 16, true)
+	_jobs_list.hide()
+	box.add_child(_jobs_list)
+	paper.add_child(box)
+	add_child(paper)
+
+
+func _toggle_deliveries(open: bool) -> void:
+	_jobs_list.visible = open
+	_jobs_toggle.text = "Hide deliveries" if open else "Show deliveries"
+	game.audio.ui("tap")
+	update()
+
+
 func _update_register(facility: Sim.Facility) -> void:
-	var lines := ["%s goods produced here" % String.num_int64(facility.produced)]
 	var parts := []
 	for item in facility.made_items:
 		parts.append("%d %s" % [facility.made_items[item], Advisor.item_name(sim, item)])
+	var summary := "%d made here since opening" % facility.produced
 	if not parts.is_empty():
-		lines.append(", ".join(parts))
+		summary += "\n" + "  ·  ".join(parts)
+	_register.text = summary
+	_jobs_toggle.visible = not facility.contributions.is_empty()
+	if not _jobs_list.visible:
+		return
+	var lines := []
 	for id in facility.contributions:
 		var contract: Dictionary = sim.data.contract_index.get(id, {})
 		if contract.is_empty():
@@ -337,7 +420,7 @@ func _update_register(facility: Sim.Facility) -> void:
 		for item in goods:
 			supplied.append("%d %s" % [goods[item], Advisor.item_name(sim, item)])
 		lines.append("%s · supplied %s" % [contract["title"], ", ".join(supplied)])
-	_register.text = "\n".join(lines)
+	_jobs_list.text = "\n".join(lines)
 
 
 func _upgrade_block(facility: Sim.Facility) -> void:
@@ -370,14 +453,18 @@ func _upgrade_block(facility: Sim.Facility) -> void:
 func _site_block(site: Sim.Site) -> void:
 	if site == null:
 		return
+	_site_id = site.id
 	var card := UI.panel("Card")
 	var box := UI.vbox(6)
 	box.add_child(UI.label("Upgrade materials" if site.kind == "upgrade" else "Materials on site", "Strong", 18))
 	for item in site.needs:
 		var row := UI.hbox(8)
 		row.add_child(UI.image(Bank.icon(item), Vector2(30, 30)))
-		var name := UI.label(sim.data.items[item]["name"], "", 17)
+		var name := UI.button(sim.data.items[item]["name"], "Flat", "", UI.SMALL_TAP)
+		name.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		name.add_theme_font_size_override("font_size", 17)
 		name.custom_minimum_size.x = 120
+		name.pressed.connect(game.open_panel.bind("supply", item))
 		row.add_child(name)
 		var bar := UI.progress(0.0, "ProgressBrass", 8)
 		bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -386,8 +473,11 @@ func _site_block(site: Sim.Site) -> void:
 		count.custom_minimum_size.x = 56
 		count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		row.add_child(count)
+		var trace := UI.icon_button("chevron", "Trace this material", "Flat", UI.SMALL_TAP)
+		trace.pressed.connect(game.open_panel.bind("supply", item))
+		row.add_child(trace)
 		box.add_child(row)
-		_site_rows.append({"site": site.id, "item": item, "bar": bar, "count": count})
+		_site_rows.append({"item": item, "bar": bar, "count": count})
 	var labour := UI.hbox(8)
 	labour.add_child(UI.icon_image("build", 26, UI.PAPER))
 	var name := UI.label("Building work", "", 17)
@@ -406,24 +496,24 @@ func _update_facility() -> void:
 	var facility: Sim.Facility = sim.facilities.get(target)
 	if facility == null:
 		return
-	UI.clear(_status_box)
-	_status_box.add_child(status_card(Advisor.explain(sim, facility)))
+	_update_status(facility)
 	_update_site()
 	if _staff_value:
 		var cap := sim.max_staff(facility)
 		_staff_value.text = "%d/%d" % [facility.staff.size(), cap]
 		_staff_less.disabled = facility.staff_target <= 0
-		_staff_more.disabled = facility.staff_target >= cap or sim.free_workers() <= 0
 		var free := sim.free_workers()
+		_staff_more.disabled = facility.staff_target >= cap or facility.staff_target >= facility.staff.size() + free
 		var note := ""
 		if facility.staff_target > facility.staff.size():
-			note = "Waiting for a free worker. "
+			note = "Waiting for a worker to fill the crew of %d. " % facility.staff_target
 		if free > 0:
-			note += "%d free %s %s goods." % [free, "worker" if free == 1 else "workers", "hauls" if free == 1 else "haul"]
+			note += "%d %s available for hauling." % [free, "worker" if free == 1 else "workers"]
 		else:
-			note += "No free workers left to haul. Hire more from the worker count at the top."
-		if facility.staff_target < cap and facility.tier < 3 and cap < 3 and facility.staff_target == cap:
-			note += " The top tier seats a third worker."
+			note += "No spare haulers. Tap the worker count above to hire."
+		var tiers: Array = sim.data.facilities[facility.type]["tiers"]
+		if facility.staff_target == cap and int(tiers.back().get("staff", 0)) > cap:
+			note += " %s seats %d." % [tiers.back()["name"], tiers.back()["staff"]]
 		_staff_note.text = note
 	if _register:
 		_update_register(facility)
@@ -437,13 +527,9 @@ func _update_facility() -> void:
 		for value in facility.made:
 			made += value
 		var window := sim.stat_window()
-		var item := ""
-		if facility.recipe != "":
-			item = Advisor.item_name(sim, sim.data.recipes[facility.recipe]["outputs"].keys()[0])
-		elif sim.data.facilities[facility.type]["kind"] == "gather":
-			item = "logs"
-		_output.text = "Made %d %s in the last %s." % [made, item if item != "" else "goods", _span(window)] if made > 0 or item != "" else "Nothing made yet."
+		# These slots total every product made here, including earlier recipes.
 		_busy.value = Advisor.utilisation(facility)
+		_output.text = "%d %s in the last %s · %d%% busy" % [made, "unit" if made == 1 else "units", _span(window), roundi(_busy.value * 100)]
 		var parts := []
 		for item_id in facility.inbuf:
 			if facility.inbuf[item_id] > 0:
@@ -451,9 +537,13 @@ func _update_facility() -> void:
 		for item_id in facility.outbuf:
 			if facility.outbuf[item_id] > 0:
 				parts.append("%d %s ready to collect" % [facility.outbuf[item_id], Advisor.item_name(sim, item_id)])
-		_buffers.text = "In the yard: " + ", ".join(parts) + "." if not parts.is_empty() else "The yard is empty."
+		_buffers.text = ", ".join(parts) + " in the yard." if not parts.is_empty() else "The yard is empty."
 	for recipe in _recipe_buttons:
 		var button: Button = _recipe_buttons[recipe]
+		var enabled := facility.enabled.has(recipe) and not button.disabled
+		if not button.disabled:
+			button.icon = UI.icon("check" if enabled else "plus")
+		button.set_pressed_no_signal(enabled)
 		var current: bool = recipe == facility.recipe and facility.status == Sim.Status.WORKING
 		button.add_theme_color_override("font_color", UI.BRASS if current else UI.PAPER)
 		button.add_theme_color_override("font_pressed_color", UI.BRASS if current else UI.PAPER)
@@ -477,28 +567,26 @@ func _update_facility() -> void:
 		var refund := int(sim.data.facilities[facility.type]["cost"]) / 2
 		if not facility.built:
 			refund = int(sim.data.facilities[facility.type]["cost"])
-		_demolish.text = "Tap again to demolish (refund %s)" % UI.money(refund) if _demolish_armed else "Demolish"
+		_keep.visible = _demolish_armed
+		_demolish.text = "Confirm demolition · %s back" % UI.money(refund) if _demolish_armed else "Demolish"
 
 
 func _span(seconds: float) -> String:
 	if seconds < 90.0:
-		return "%d seconds" % roundi(seconds)
+		return "second" if roundi(seconds) == 1 else "%d seconds" % roundi(seconds)
 	return "%d minutes" % roundi(seconds / 60.0)
 
 
 func _update_site() -> void:
-	var labour_site: Sim.Site = null
+	var site: Sim.Site = sim.sites.get(_site_id)
+	if site == null:
+		return
 	for row in _site_rows:
-		var site: Sim.Site = sim.sites.get(row["site"])
-		if site == null:
-			continue
-		labour_site = site
 		var need: int = site.needs[row["item"]]
 		var have: int = mini(site.delivered.get(row["item"], 0), need)
 		row["bar"].value = float(have) / maxf(need, 1)
 		row["count"].text = "%d/%d" % [have, need]
-	if _labour and labour_site:
-		_labour.value = labour_site.labor_done / maxf(labour_site.labor, 1.0)
+	_labour.value = site.labor_done / maxf(site.labor, 1.0)
 
 
 func _step_staff(step: int) -> void:
@@ -511,6 +599,7 @@ func _step_staff(step: int) -> void:
 func _toggle_recipe(on: bool, recipe: String) -> void:
 	sim.cmd_set_recipe(target, recipe, on)
 	game.command_feedback(true)
+	update()
 
 
 func _set_priority(index: int) -> void:
@@ -532,6 +621,12 @@ func _do_upgrade() -> void:
 	if ok:
 		game.toast("Upgrade started. Haulers are bringing the materials.", "upgrade")
 		game.reopen()
+
+
+func _cancel_demolition() -> void:
+	_demolish_armed = false
+	game.audio.ui("tap")
+	update()
 
 
 func _demolish_pressed() -> void:

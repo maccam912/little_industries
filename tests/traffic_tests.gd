@@ -89,6 +89,7 @@ func _sawmill_delivery() -> void:
 	var sim := _depot()
 	var mill := sim._add_facility("sawmill", Vector2i(21, 26), 0)
 	mill.built = true
+	mill.enabled = ["boards"]
 	var operator := sim._spawn_worker(sim.spot_pos(mill, 0))
 	operator.think = 1000.0
 	var target := sim.access_pos(mill)

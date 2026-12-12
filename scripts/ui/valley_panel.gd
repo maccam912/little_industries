@@ -7,7 +7,7 @@ var _stats: Label
 
 
 func signature() -> String:
-	return "%d/%d/%d/%d" % [sim.goal_index, sim.chapter_number(), int(sim.campaign_complete()), int(sim.pending_trial or sim.trial_service)]
+	return "%d/%d/%d/%d/%d" % [sim.goal_index, sim.chapter_number(), int(sim.campaign_complete()), int(sim.pending_trial or sim.trial_service), int(sim.flags.has("siding"))]
 
 
 func build() -> void:
@@ -24,8 +24,9 @@ func build() -> void:
 		var research := UI.button("Engineering plans", "", "upgrade")
 		research.pressed.connect(game.open_panel.bind("engineering"))
 		add_child(research)
-	if sim.flags.has("engine"):
-		var engine := UI.button("Locomotive shed", "Primary", "train")
+	if sim.flags.has("siding"):
+		var finished: bool = sim.flags.has("engine")
+		var engine := UI.button("Locomotive shed" if finished else "Branch freight", "Primary" if finished else "", "train")
 		engine.pressed.connect(game.open_panel.bind("railway"))
 		add_child(engine)
 	var goal := sim.current_goal()

@@ -5,6 +5,7 @@ const STARTERS := ["forestry", "sawmill", "workshop", "quarry", "stoneyard", "fr
 
 var highlight := ""
 var _buttons := {}
+var _prices := {}
 var _chosen_chapter := 0
 
 
@@ -19,8 +20,16 @@ func _chapter_of(type: String) -> int:
 	return int(sim.data.facilities[type].get("chapter", 1))
 
 
+func save_ui_state() -> Dictionary:
+	return {"chapter": _chosen_chapter}
+
+
+func restore_ui_state(state: Dictionary) -> void:
+	_chosen_chapter = state.chapter
+
+
 func signature() -> String:
-	var parts := []
+	var parts := [str(sim.facilities.size()), str(sim.chapter_number())]
 	for type in sim.data.facilities:
 		parts.append("%s/%d/%d" % [type, int(sim.facility_unlocked(type)), sim.count_facilities(type)])
 	return ",".join(parts)
@@ -28,6 +37,7 @@ func signature() -> String:
 
 func build() -> void:
 	_buttons.clear()
+	_prices.clear()
 	var chapter: int = sim.chapter_number()
 	if _chosen_chapter == 0:
 		_chosen_chapter = chapter
@@ -43,12 +53,15 @@ func build() -> void:
 	for type in sim.data.facilities:
 		if sim.data.facilities[type].get("buildable", false) and not types.has(type):
 			types.append(type)
-	if types.has(highlight):
-		types.erase(highlight)
-		types.push_front(highlight)
+	var first := highlight
+	if first == "" and sim.current_goal().get("focus") == "build":
+		first = sim.current_goal().check.get("facility", "")
+	if types.has(first):
+		types.erase(first)
+		types.push_front(first)
 	for type in types:
 		if _chapter_of(type) == _chosen_chapter:
-			_build_card(type)
+			_build_card(type, type == first)
 
 
 func _choose_chapter(number: int) -> void:
@@ -56,11 +69,11 @@ func _choose_chapter(number: int) -> void:
 	_rebuild()
 
 
-func _build_card(type: String) -> void:
+func _build_card(type: String, recommended: bool) -> void:
 	var def: Dictionary = sim.data.facilities[type]
 	var unlocked := sim.facility_unlocked(type)
 	var card := UI.panel("Card")
-	if type == highlight and unlocked:
+	if recommended and unlocked:
 		card.add_theme_stylebox_override("panel", UI.box(UI.ENAMEL_LIGHT, 9, 12.0, UI.BRASS, 2))
 	var box := UI.vbox(8)
 	var row := UI.hbox(12)
@@ -75,6 +88,12 @@ func _build_card(type: String) -> void:
 	var built := sim.count_facilities(type)
 	if built > 0:
 		info.add_child(UI.label("%d in service" % built, "MutedLabel", 15))
+	for facility: Sim.Facility in sim.facilities.values():
+		if facility.type == type and not facility.built:
+			var site := UI.button("Visit building site", "Flat", "locate", UI.SMALL_TAP)
+			site.pressed.connect(game.inspect_facility.bind(facility.id, true))
+			info.add_child(site)
+			break
 	row.add_child(info)
 	box.add_child(row)
 	if unlocked:
@@ -82,11 +101,14 @@ func _build_card(type: String) -> void:
 		var materials := []
 		for item in def["materials"]:
 			materials.append("%d %s" % [def["materials"][item], Advisor.item_name(sim, item)])
-		var price := UI.money(int(def["cost"]))
+		var price := UI.vbox(1)
+		price.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_prices[type] = UI.label("", "Strong", 18, true)
+		price.add_child(_prices[type])
 		if not materials.is_empty():
-			price += " · " + ", ".join(materials)
-		cost.add_child(UI.label(price, "", 16, true))
-		var place := UI.button("Place", "Primary" if type == highlight else "", "", UI.SMALL_TAP)
+			price.add_child(UI.label("Crew brings " + ", ".join(materials), "MutedLabel", 16, true))
+		cost.add_child(price)
+		var place := UI.button("Place", "Primary" if recommended else "", "", UI.SMALL_TAP)
 		place.custom_minimum_size.x = 82
 		place.pressed.connect(game.begin_place.bind(type))
 		cost.add_child(place)
@@ -103,7 +125,11 @@ func update() -> void:
 		var cost := int(sim.data.facilities[type]["cost"])
 		var button: Button = _buttons[type]
 		button.disabled = sim.money < cost
-		button.tooltip_text = "You need %s." % UI.money(cost) if button.disabled else ""
+		var price: Label = _prices[type]
+		price.text = UI.money(cost)
+		if button.disabled:
+			price.text += "  ·  %s short" % UI.money(cost - sim.money)
+		price.add_theme_color_override("font_color", UI.CLAY if button.disabled else UI.PAPER)
 
 
 func _unlock_text(type: String) -> String:

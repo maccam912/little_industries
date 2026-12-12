@@ -30,7 +30,7 @@ func _run() -> void:
 	root.add_child(backdrop)
 	var world := WorldView.new()
 	root.add_child(world)
-	world.screen_size = root.get_visible_rect().size
+	world.viewport_rect = root.get_visible_rect()
 	world.setup(sim)
 	world.view = view
 	world.set_view(view)

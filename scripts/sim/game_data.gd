@@ -41,10 +41,16 @@ func _init() -> void:
 				_producers[item] = []
 			_producers[item].append(id)
 	for id in facilities:
+		var products := {}
 		for recipe in facilities[id].get("recipes", []):
 			if not _workshops.has(recipe):
 				_workshops[recipe] = []
 			_workshops[recipe].append(id)
+			for item in recipes[recipe]["outputs"]:
+				products[item] = true
+			for item in recipes[recipe].get("returns", {}):
+				products[item] = true
+		facilities[id]["products"] = products
 		for tier in facilities[id]["tiers"]:
 			tier["materials"] = _int_values(tier.get("materials", {}))
 		facilities[id]["materials"] = _int_values(facilities[id].get("materials", {}))

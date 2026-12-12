@@ -27,9 +27,17 @@ func _group_for(contract: Dictionary) -> String:
 	return "Town" if contract.get("delivery", "") == "local" else "Special"
 
 
+func save_ui_state() -> Dictionary:
+	return {"group": _group, "highlight": _highlight}
+
+
+func restore_ui_state(state: Dictionary) -> void:
+	_group = state.get("group", "")
+	_highlight = state.get("highlight", "")
+
 
 func signature() -> String:
-	var parts := [str(sim.wagons), str(sim.bridge_stage)]
+	var parts := [str(sim.wagons), str(sim.bridge_stage), str(sim.count_facilities("engine_works"))]
 	for contract: Dictionary in sim.data.contracts:
 		var order: Sim.Order = sim.orders[contract["id"]]
 		parts.append("%d%d%d" % [int(order.unlocked), int(order.active), int(order.done)])
@@ -43,30 +51,32 @@ func build() -> void:
 	var box := UI.vbox(6)
 	var head := UI.hbox(8)
 	head.add_child(UI.icon_image("train", 28, UI.BRASS))
-	_freight = UI.label("", "Strong", 19)
-	_freight.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_freight = UI.label("", "Title", 22, true)
 	head.add_child(_freight)
+	_last = UI.label("", "MutedLabel", 16)
+	head.add_child(_last)
 	box.add_child(head)
 	_space = UI.label("", "MutedLabel", 16, true)
 	box.add_child(_space)
 	_space_bar = UI.progress(0.0, "ProgressBrass", 8)
 	box.add_child(_space_bar)
 	var wagon_row := UI.hbox(8)
-	_last = UI.label("", "MutedLabel", 16, true)
-	_last.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	wagon_row.add_child(_last)
+	if sim.flags.has("siding"):
+		var train := UI.button("Branch line", "", "train", UI.SMALL_TAP)
+		train.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		train.pressed.connect(game.open_panel.bind("railway"))
+		wagon_row.add_child(train)
+	elif sim.wagons < Sim.MAX_WAGONS:
+		wagon_row.add_child(UI.label("Haulers stack orders on the platform.", "MutedLabel", 16, true))
 	if sim.wagons < Sim.MAX_WAGONS:
 		_wagon = UI.button("", "", "wagon", UI.SMALL_TAP)
+		_wagon.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_wagon.pressed.connect(_add_wagon)
 		wagon_row.add_child(_wagon)
 	box.add_child(wagon_row)
 	freight.add_child(box)
 	add_child(freight)
 
-	if sim.flags.has("siding"):
-		var train := UI.button("Branch freight and wagons", "", "train", UI.SMALL_TAP)
-		train.pressed.connect(game.open_panel.bind("railway"))
-		add_child(train)
 	var groups := {}
 	for contract: Dictionary in sim.data.contracts:
 		var order: Sim.Order = sim.orders[contract["id"]]
@@ -75,10 +85,7 @@ func build() -> void:
 		var group := _group_for(contract)
 		if not groups.has(group):
 			groups[group] = []
-		if contract["id"] == _highlight:
-			groups[group].push_front(contract)
-		else:
-			groups[group].append(contract)
+		groups[group].append(contract)
 	if not groups.has(_group):
 		_group = "Projects" if groups.has("Projects") else ("Standing" if groups.has("Standing") else "")
 	if _group == "" and not groups.is_empty():
@@ -96,19 +103,14 @@ func build() -> void:
 				tabs.add_child(button)
 		add_child(tabs)
 	match _group:
-		"Projects": section("Regional projects")
-		"Standing": section("Standing orders", "A full order on a freight earns a 15% bonus.")
-		"Special": section("Special orders", "Send these over as many freights as you need.")
-		"Town": section("Town construction")
-	for contract in groups.get(_group, []):
-		var slip: Control
-		match _group:
-			"Standing": slip = _standing_slip(contract)
-			"Special": slip = _special_slip(contract)
-			_: slip = _build_slip(contract)
-		add_child(slip)
-		if contract["id"] == _highlight:
-			move_child(slip, 0)
+		"Standing": add_child(UI.label("Fill a whole order on one train for a 15% bonus.", "MutedLabel", 16, true))
+		"Special": add_child(UI.label("Send a little at a time. The last load earns the reward.", "MutedLabel", 16, true))
+	# Keep the newest chapter within reach even in a valley with years of regular customers.
+	var slips: Array = groups.get(_group, [])
+	for chapter in range(sim.data.chapters.size(), 0, -1):
+		for contract: Dictionary in slips:
+			if int(contract.get("chapter", 1)) == chapter:
+				_add_slip(contract)
 	var done := 0
 	for order: Sim.Order in sim.orders.values():
 		if order.done:
@@ -117,10 +119,24 @@ func build() -> void:
 		add_child(UI.label("%d orders completed." % done, "MutedLabel", 16))
 
 
+func _add_slip(contract: Dictionary) -> void:
+	var slip: Control
+	match _group:
+		"Standing": slip = _standing_slip(contract)
+		"Special": slip = _special_slip(contract)
+		_: slip = _build_slip(contract)
+	add_child(slip)
+	if contract["id"] == _highlight:
+		move_child(slip, 0)
+
+
 func _choose_group(group: String) -> void:
 	_group = group
 	_highlight = ""
 	_rebuild()
+	# A pinned order can be taller than the screen. Bring the new tab into view.
+	if get_parent() is ScrollContainer:
+		get_parent().scroll_vertical = 0
 
 
 func _slip(contract: Dictionary) -> Array:
@@ -148,18 +164,20 @@ func _standing_slip(contract: Dictionary) -> PanelContainer:
 	var box: VBoxContainer = parts[1]
 	var head: HBoxContainer = parts[2]
 	var order: Sim.Order = sim.orders[contract["id"]]
-	var toggle := UI.button("", "PaperButton", "", UI.SMALL_TAP)
+	var toggle := UI.button("On" if order.active else "Off", "" if order.active else "PaperButton", "", UI.SMALL_TAP)
+	toggle.tooltip_text = "Pause these shipments" if order.active else "Resume these shipments"
 	toggle.custom_minimum_size.x = 78
 	toggle.pressed.connect(_toggle.bind(contract["id"]))
 	head.add_child(toggle)
-	var terms := UI.label("%d %s a freight at %s each" % [contract["qty"], Advisor.item_name(sim, contract["item"]), UI.money(contract["price"])], "Ink", 17, true)
+	var full := roundi(contract["qty"] * contract["price"] * Sim.FULL_ORDER_BONUS)
+	var terms := UI.label("%d %s · %s each · %s for a full order" % [contract["qty"], Advisor.item_name(sim, contract["item"]), UI.money(contract["price"]), UI.money(full)], "Ink", 17, true)
 	box.add_child(terms)
 	var priority := _freight_actions(box, contract)
 	var bar := UI.progress(0.0, "ProgressPaper", 8)
 	box.add_child(bar)
 	var status := UI.label("", "InkMuted", 15, true)
 	box.add_child(status)
-	_rows.append({"kind": "standing", "contract": contract, "toggle": toggle, "priority": priority, "bar": bar, "status": status})
+	_rows.append({"kind": "standing", "contract": contract, "priority": priority, "bar": bar, "status": status})
 	return parts[0]
 
 
@@ -172,19 +190,18 @@ func _special_slip(contract: Dictionary) -> PanelContainer:
 	box.add_child(UI.label(contract["blurb"], "InkMuted", 16, true))
 	var terms := "%d %s in total" % [contract["qty"], Advisor.item_name(sim, contract["item"])]
 	if contract.has("wagons"):
-		terms += ", and the railway adds a wagon"
+		terms += " · bonus wagon" if sim.wagons < Sim.MAX_WAGONS else " · already at the wagon limit"
 	box.add_child(UI.label(terms, "Ink", 17, true))
 	var priority := _freight_actions(box, contract)
 	var bar := UI.progress(0.0, "ProgressPaper", 8)
 	box.add_child(bar)
 	var status := UI.label("", "InkMuted", 15, true)
 	box.add_child(status)
-	var accept: Button = null
-	if not order.active:
-		accept = UI.button("Accept order", "Primary", "", UI.SMALL_TAP)
-		accept.pressed.connect(_accept.bind(contract["id"]))
-		box.add_child(accept)
-	_rows.append({"kind": "special", "contract": contract, "bar": bar, "status": status, "accept": accept, "priority": priority})
+	var label := "Resume deliveries" if order.progress + order.loaded + order.loading > 0 else "Accept order"
+	var toggle := UI.button("Pause deliveries" if order.active else label, "PaperButton" if order.active else "Primary", "", UI.SMALL_TAP)
+	toggle.pressed.connect(_toggle.bind(order.id))
+	box.add_child(toggle)
+	_rows.append({"kind": "special", "contract": contract, "bar": bar, "status": status, "priority": priority})
 	return parts[0]
 
 
@@ -200,22 +217,21 @@ func _build_slip(contract: Dictionary) -> PanelContainer:
 	if contract.has("housing"):
 		box.add_child(UI.label("Room for %d more workers." % contract["housing"], "Ink", 17))
 	var site: Sim.Site = sim.sites.get(order.site) if order.active else null
+	var status := UI.label("", "InkMuted", 16, true)
+	box.add_child(status)
 	var needs := {}
 	for item in contract["needs"]:
 		var row := UI.hbox(8)
-		var source := _trace_button(item)
+		row.add_child(UI.image(Bank.icon(item), Vector2(32, 32)))
+		var source := _trace_button(item, sim.data.items[item]["name"], "chevron")
 		source.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		source.text = sim.data.items[item]["name"]
 		source.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		source.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		row.add_child(source)
 		var qty := UI.label("×%d" % contract["needs"][item], "Ink", 17)
 		row.add_child(qty)
 		box.add_child(row)
 		needs[item] = qty
-	if contract["type"] == "project" and int(contract.get("chapter", 1)) == 5 and sim.count_facilities("engine_works") == 0:
-		var build_works := UI.button("Build locomotive works", "PaperButton", "build", UI.SMALL_TAP)
-		build_works.pressed.connect(game.open_panel.bind("build", "engine_works"))
-		box.add_child(build_works)
 	if contract["type"] == "project" and site:
 		var locate := UI.button("Visit work site", "PaperButton", "locate", UI.SMALL_TAP)
 		locate.pressed.connect(_visit_site.bind(site.pos))
@@ -223,10 +239,19 @@ func _build_slip(contract: Dictionary) -> PanelContainer:
 	var labour := UI.progress(0.0, "ProgressPaper", 8)
 	labour.visible = site != null
 	box.add_child(labour)
-	var status := UI.label("", "InkMuted", 15, true)
-	box.add_child(status)
 	var start: Button = null
-	if not order.active:
+	if not order.active and contract["type"] == "project" and int(contract.get("chapter", 1)) == 5 and sim.count_facilities("engine_works") == 0:
+		var works := UI.button("Build locomotive works", "Primary", "build", UI.SMALL_TAP)
+		var action: Callable = game.open_panel.bind("build", "engine_works")
+		for facility: Sim.Facility in sim.facilities.values():
+			if facility.type == "engine_works":
+				works.text = "Visit locomotive works"
+				action = game.inspect_facility.bind(facility.id, true)
+				break
+		works.pressed.connect(action)
+		box.add_child(works)
+		box.move_child(works, 2)
+	elif not order.active:
 		var cost := int(contract.get("cost", 0))
 		var label := "Start building" if contract["type"] != "project" else "Begin this phase"
 		if cost > 0:
@@ -249,21 +274,30 @@ func update() -> void:
 			_freight.text = "Loading · leaves in %s" % UI.clock(Sim.TRAIN_DWELL - sim.train_t)
 		Sim.Train.LEAVING:
 			_freight.text = "The freight is leaving"
-	var booked := 0
+	var wanted := 0
+	var allocated := 0
 	for contract: Dictionary in sim.data.contracts:
 		var order: Sim.Order = sim.orders[contract["id"]]
+		# A loader may have left the platform with a load before an order was paused.
+		allocated += order.loaded + order.loading
 		if order.active and contract.has("item"):
-			booked += sim.order_need(contract)
+			wanted += sim.order_need(contract)
+			allocated += order.staged + order.incoming
 	var capacity := sim.train_capacity()
-	_space.text = "%d wagons carry %d goods. Your active orders want %d." % [sim.wagons, capacity, booked]
-	_space_bar.value = clampf(float(booked) / capacity, 0.0, 1.0)
-	_space_bar.theme_type_variation = "ProgressClay" if booked > capacity else "ProgressBrass"
-	if sim.last_payout.is_empty():
-		_last.text = "Goods for active orders are stacked on the platform and loaded when the freight calls."
-	else:
-		_last.text = "Last freight paid %s." % UI.money(sim.last_payout["total"])
+	var loaded := sim.train_load()
+	_space.text = "%d wagons · %d/%d spaces claimed · %d ordered" % [sim.wagons, allocated, capacity, wanted]
+	if sim.train_phase == Sim.Train.LOADING:
+		_space.text = "%d/%d aboard · %d more set aside" % [loaded, capacity, allocated - loaded]
+	if wanted > capacity:
+		_space.text += "\nNot everything will fit. Choose “Load first” on a slip."
+	_space_bar.value = float(loaded if sim.train_phase == Sim.Train.LOADING else allocated) / capacity
+	_space_bar.theme_type_variation = "ProgressClay" if wanted > capacity else "ProgressBrass"
+	_last.visible = not sim.last_payout.is_empty()
+	if _last.visible:
+		_last.text = "Last sales · %s" % UI.money(sim.last_payout["total"])
 	if _wagon:
 		_wagon.text = "Add wagon · %s" % UI.money(sim.wagon_cost())
+		_wagon.tooltip_text = "Add one wagon for %d more goods" % (capacity / sim.wagons)
 		_wagon.disabled = sim.money < sim.wagon_cost()
 	for row in _rows:
 		var contract: Dictionary = row["contract"]
@@ -275,54 +309,68 @@ func update() -> void:
 			first.text = "Release priority" if preferred else "Load first"
 			first.set_pressed_no_signal(preferred)
 		match row["kind"]:
-			"standing":
-				var toggle: Button = row["toggle"]
-				toggle.text = "On" if order.active else "Off"
-				toggle.add_theme_stylebox_override("normal", UI.box(UI.SPRUCE if order.active else UI.PAPER_DARK, 6, 8.0))
-				toggle.add_theme_color_override("font_color", UI.PAPER if order.active else UI.INK)
+			"standing", "special":
 				var qty := int(contract["qty"])
-				var ready := order.staged + order.loaded
-				row["bar"].value = clampf(float(ready) / qty, 0.0, 1.0)
-				if not order.active:
-					row["status"].text = "Switched off. Nothing will be sent."
-				elif sim.train_phase == Sim.Train.LOADING:
-					row["status"].text = "%d loaded, %d on the platform" % [order.loaded, order.staged]
-				else:
-					row["status"].text = "%d of %d ready on the platform" % [mini(ready, qty), qty]
-			"special":
-				var qty := int(contract["qty"])
-				var sent := order.progress
-				row["bar"].value = clampf(float(sent + order.staged + order.loaded) / qty, 0.0, 1.0)
-				if order.active:
-					row["status"].text = "%d sent, %d waiting on the platform" % [sent, order.staged + order.loaded]
-				else:
-					row["status"].text = "Not accepted yet"
+				var ready := order.progress + order.loaded + order.loading + (order.staged if order.active else 0)
+				row["bar"].visible = order.active or ready > 0
+				row["bar"].value = float(ready) / qty
+				row["status"].text = _shipping_note(order, contract)
+				row["status"].visible = row["kind"] == "standing" or row["bar"].visible
 			"build":
 				var site: Sim.Site = sim.sites.get(order.site) if order.active else null
 				var cost := int(contract.get("cost", 0))
-				var needs_works: bool = contract["type"] == "project" and int(contract.get("chapter", 1)) == 5 and sim.count_facilities("engine_works") == 0
 				if row["start"]:
-					row["start"].disabled = sim.money < cost or needs_works
+					row["start"].disabled = sim.money < cost
 				if site:
 					var missing := Advisor.site_missing(sim, site)
 					row["labour"].value = site.labor_done / maxf(site.labor, 1.0)
-					row["status"].text = "Haulers are bringing materials." if not missing.is_empty() else "Builders at work: %d%%" % roundi(100.0 * site.labor_done / maxf(site.labor, 1.0))
+					row["status"].text = "On site · tap a material to find its source." if not missing.is_empty() else "Building · %d%%" % roundi(100.0 * site.labor_done / maxf(site.labor, 1.0))
 					for item in contract["needs"]:
-						row["needs"][item].text = "%d/%d" % [mini(site.delivered.get(item, 0), contract["needs"][item]), contract["needs"][item]]
-				elif needs_works:
-					row["status"].text = "This job needs the locomotive assembly bay."
+						var delivered: int = site.delivered.get(item, 0)
+						var required: int = contract["needs"][item]
+						var incoming: int = site.incoming.get(item, 0)
+						var note := "%d/%d" % [mini(delivered, required), required]
+						if incoming > 0:
+							note += "\n%d due" % incoming
+						row["needs"][item].text = note
+				elif not row["start"]:
+					row["status"].text = "Once the works open, this phase costs %s." % UI.money(cost) if cost > 0 else "Begin this phase once the works open."
 				elif cost > 0 and sim.money < cost:
-					row["status"].text = "Starting this work costs %s." % UI.money(cost)
+					row["status"].text = "Save another %s to begin." % UI.money(cost - sim.money)
 				else:
 					row["status"].text = ""
+				row["status"].visible = row["status"].text != ""
+
+
+func _shipping_note(order: Sim.Order, contract: Dictionary) -> String:
+	var parts := []
+	if contract["type"] == "special":
+		parts.append("%d/%d sent" % [order.progress, contract["qty"]])
+	if order.loaded > 0:
+		parts.append("%d aboard" % order.loaded)
+	if order.loading > 0:
+		parts.append("%d loading" % order.loading)
+	if not order.active:
+		if contract["type"] == "standing" or order.progress > 0:
+			parts.push_front("Paused")
+		return " · ".join(parts)
+	if order.staged > 0:
+		parts.append("%d on the platform" % order.staged)
+	if order.incoming > 0:
+		parts.append("%d due" % order.incoming)
+	var reserve := int(sim.export_reserve.get(contract["item"], 0))
+	if contract["type"] == "standing" and reserve > 0:
+		parts.append("Reserve · %d" % reserve)
+	if order.loaded + order.loading + order.staged + order.incoming == 0:
+		parts.append("Waiting for " + Advisor.item_name(sim, contract["item"]))
+	return " · ".join(parts)
 
 
 func _freight_actions(box: VBoxContainer, contract: Dictionary) -> Button:
 	var controls := HFlowContainer.new()
 	controls.add_theme_constant_override("h_separation", 6)
 	controls.add_theme_constant_override("v_separation", 4)
-	var source := _trace_button(contract["item"])
-	source.text = "Trace goods"
+	var source := _trace_button(contract["item"], "Trace goods", "locate")
 	controls.add_child(source)
 	var priority := UI.button("Load first", "PaperButton", "train", UI.SMALL_TAP)
 	priority.toggle_mode = true
@@ -338,8 +386,8 @@ func _prioritize(id: String) -> void:
 	update()
 
 
-func _trace_button(item: String) -> Button:
-	var button := UI.button("Trace " + Advisor.item_name(sim, item), "PaperButton", "locate", UI.SMALL_TAP)
+func _trace_button(item: String, label: String, icon: String) -> Button:
+	var button := UI.button(label, "PaperButton", icon, UI.SMALL_TAP)
 	button.pressed.connect(game.open_panel.bind("supply", item))
 	return button
 
@@ -351,8 +399,8 @@ func _visit_site(tile: Vector2) -> void:
 
 func _toggle(id: String) -> void:
 	var order: Sim.Order = sim.orders[id]
-	game.command_feedback(sim.cmd_set_order(id, not order.active))
-	update()
+	game.command_feedback(sim.cmd_set_order(id, not order.active), "stamp")
+	refresh()
 
 
 func _accept(id: String) -> void:

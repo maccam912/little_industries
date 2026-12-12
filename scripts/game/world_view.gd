@@ -19,6 +19,8 @@ const GROUND_SHADER = preload("res://shaders/ground.gdshader")
 
 const MIN_ZOOM := 0.28
 const MAX_ZOOM := 2.4
+const MIN_FOCUS := Vector2(3, 3)
+const MAX_FOCUS := Vector2(Sim.W - 3, Sim.H - 3)
 const POSE_RATE := {"idle": 0.0, "walk": 7.5, "carry": 6.5, "push": 6.5, "work": 3.6}
 const PLATFORM_LIFT := 0.26
 const BRIDGE_CENTRE := Vector2(48.5, 36.5)
@@ -27,7 +29,8 @@ var sim: Sim
 var view := 0
 var zoom := 1.0
 var focus := Vector2(29.0, 30.5)
-var screen_size := Vector2(540, 960)
+## The portion of the map left exposed by an open sheet or placement controls.
+var viewport_rect := Rect2(0, 0, 540, 960)
 ## Fraction of a tick elapsed since the last one, for smooth movement.
 var alpha := 0.0
 var speed := 1.0
@@ -47,6 +50,7 @@ var _skirt: Node2D
 var _flat: Node2D
 var _objects: Node2D
 var _overlay: Node2D
+var annotations: Node2D
 var _puffs: Puffs
 var _selection: Line2D
 
@@ -70,6 +74,7 @@ var _train_parts := []
 var _campaign: CampaignYard
 var following_train := false
 var following_branch := false
+var following_worker := 0
 var _far_track_built := false
 var _last_project_piles := {}
 var _ground_chapter := 0
@@ -88,6 +93,10 @@ var _pinch_distance := 0.0
 
 func setup(target: Sim) -> void:
 	sim = target
+	cancel_gesture()
+	_worker_phase.clear()
+	selected = 0
+	selected_lot = -1
 	_previous.clear()
 	_previous_freight = sim.freight_front()
 	_previous_branch = sim.branch_x()
@@ -109,7 +118,7 @@ func setup(target: Sim) -> void:
 	_far_track_built = false
 	_ground_chapter = 0
 	_last_project_piles.clear()
-	following_train = false
+	stop_following()
 	_yard_clock = 0.0
 
 	_skirt = Node2D.new()
@@ -130,6 +139,8 @@ func setup(target: Sim) -> void:
 	add_child(_overlay)
 	_puffs = Puffs.new()
 	_overlay.add_child(_puffs)
+	annotations = Node2D.new()
+	_overlay.add_child(annotations)
 
 	_campaign = CampaignYard.new(sim, _objects, _flat)
 	_build_static_props()
@@ -142,22 +153,20 @@ func setup(target: Sim) -> void:
 # --- Camera ----------------------------------------------------------------------------------
 
 func _update_camera() -> void:
-	focus = focus.clamp(Vector2(3, 3), Vector2(61, 61))
+	focus = focus.clamp(MIN_FOCUS, MAX_FOCUS)
 	scale = Vector2(zoom, zoom)
-	position = screen_size * 0.5 - Iso.project(focus, view) * zoom
+	position = viewport_rect.get_center() - Iso.project(focus, view) * zoom
 	camera_moved.emit()
 
 
 func set_view(new_view: int) -> void:
-	var keep := screen_to_tile(screen_size * 0.5)
 	view = posmod(new_view, 4)
-	focus = keep
 	_reproject()
 	_update_camera()
 
 
 func set_zoom(value: float, anchor: Vector2) -> void:
-	stop_follow_train()
+	stop_following()
 	var before := screen_to_tile(anchor)
 	zoom = clampf(value, MIN_ZOOM, MAX_ZOOM)
 	_update_camera()
@@ -167,7 +176,7 @@ func set_zoom(value: float, anchor: Vector2) -> void:
 
 
 func pan(screen_delta: Vector2) -> void:
-	stop_follow_train()
+	stop_following()
 	var a := Iso.unproject(Vector2.ZERO, view)
 	var b := Iso.unproject(screen_delta / zoom, view)
 	focus -= b - a
@@ -175,7 +184,7 @@ func pan(screen_delta: Vector2) -> void:
 
 
 func look_at_tile(tile: Vector2, new_zoom: float = -1.0) -> void:
-	stop_follow_train()
+	stop_following()
 	focus = tile
 	if new_zoom > 0.0:
 		zoom = clampf(new_zoom, MIN_ZOOM, MAX_ZOOM)
@@ -183,13 +192,20 @@ func look_at_tile(tile: Vector2, new_zoom: float = -1.0) -> void:
 
 
 func follow_train(branch: bool = false) -> void:
+	following_worker = 0
 	following_train = true
 	following_branch = branch and sim.flags.has("siding")
 	_update_train_camera()
 
 
-func stop_follow_train() -> void:
+func follow_worker(worker: Sim.Worker) -> void:
+	look_at_tile(worker.pos, maxf(zoom, 1.5))
+	following_worker = worker.id
+
+
+func stop_following() -> void:
 	following_train = false
+	following_worker = 0
 
 
 func _update_train_camera() -> void:
@@ -216,6 +232,13 @@ func tile_to_screen(tile: Vector2, z: float = 0.0) -> Vector2:
 
 # --- Input -----------------------------------------------------------------------------------
 
+func cancel_gesture() -> void:
+	_touches.clear()
+	_mouse_down = false
+	_drag_moved = false
+	_pinch_distance = 0.0
+
+
 func handle_input(event: InputEvent) -> bool:
 	if event is InputEventScreenTouch:
 		if event.pressed:
@@ -226,14 +249,16 @@ func handle_input(event: InputEvent) -> bool:
 			elif _touches.size() == 2:
 				_pinch_distance = _touch_spread()
 				_drag_moved = true
-		else:
+		elif _touches.has(event.index):
 			_touches.erase(event.index)
-			if _touches.is_empty() and not _drag_moved:
+			if _touches.is_empty() and not _drag_moved and not event.canceled:
 				_tap(event.position)
 			_pinch_distance = _touch_spread() if _touches.size() == 2 else 0.0
 		return true
 	if event is InputEventScreenDrag:
-		var last: Vector2 = _touches.get(event.index, event.position)
+		if not _touches.has(event.index):
+			return false
+		var last: Vector2 = _touches[event.index]
 		_touches[event.index] = event.position
 		if _touches.size() >= 2:
 			var spread := _touch_spread()
@@ -254,7 +279,7 @@ func handle_input(event: InputEvent) -> bool:
 					_mouse_down = true
 					_drag_from = event.position
 					_drag_moved = false
-				else:
+				elif _mouse_down:
 					_mouse_down = false
 					if not _drag_moved and event.button_index == MOUSE_BUTTON_LEFT:
 						_tap(event.position)
@@ -289,12 +314,24 @@ func _touch_spread() -> float:
 
 func _touch_centre() -> Vector2:
 	var points := _touches.values()
-	return (points[0] + points[1]) * 0.5 if points.size() >= 2 else screen_size * 0.5
+	return (points[0] + points[1]) * 0.5 if points.size() >= 2 else viewport_rect.get_center()
 
 
 func _tap(point: Vector2) -> void:
 	var local := (point - position) / zoom
 	var best_id := 0
+	# A shortage token often sits over the roof of a different workshop.
+	var distance := 24.0
+	if annotations.visible and not show_grid:
+		for id in _bubbles:
+			var token: Node2D = _bubbles[id]
+			var gap := point.distance_to(token.global_position)
+			if gap < distance and sim.facilities.has(id):
+				distance = gap
+				best_id = id
+	if best_id != 0:
+		tapped.emit(Iso.unproject(local, view), best_id, -1, "")
+		return
 	var best_y := -INF
 	for id in _facility_nodes:
 		var node: Node2D = _facility_nodes[id]
@@ -888,7 +925,7 @@ func _sync_bubble(facility: Sim.Facility, node: Node2D) -> void:
 		return
 	if bubble == null:
 		bubble = Bubble.new()
-		_overlay.add_child(bubble)
+		annotations.add_child(bubble)
 		_bubbles[facility.id] = bubble
 	var item := ""
 	match facility.status:
@@ -919,6 +956,9 @@ func _sync_workers(delta: float) -> void:
 			_worker_phase[worker.id] = _rng.randf() * 4.0
 		var from: Vector2 = _previous.get(worker.id, worker.pos)
 		var tile := from.lerp(worker.pos, alpha) if from.distance_to(worker.pos) < 2.0 else worker.pos
+		if following_worker == worker.id and not focus.is_equal_approx(tile):
+			focus = tile
+			_update_camera()
 		var role := "hauler"
 		if worker.home != 0 and sim.facilities.has(worker.home):
 			role = sim.data.facilities[sim.facilities[worker.home].type]["role"]
@@ -1363,7 +1403,7 @@ func float_text(tile: Vector2, text: String, color: Color) -> void:
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.scale = Vector2.ONE / clampf(zoom, 0.6, 1.6)
 	label.pivot_offset = label.size * 0.5
-	_overlay.add_child(label)
+	annotations.add_child(label)
 	var tween := label.create_tween()
 	tween.tween_property(label, "position:y", label.position.y - 46.0, 1.8).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
 	tween.parallel().tween_property(label, "modulate:a", 0.0, 0.6).set_delay(1.2)

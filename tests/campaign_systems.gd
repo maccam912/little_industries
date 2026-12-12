@@ -11,8 +11,15 @@ func _initialize() -> void:
 	_catalogue()
 	_return_freight()
 	_freight_in_transit()
+	_empty_wagons()
+	_reopened_order()
 	_returnable_crates()
 	_workshop_feed()
+	_change_shift()
+	_unused_materials()
+	_forest_reservations()
+	_workshop_advice()
+	_roster_names()
 	_input_warnings()
 	_first_motor_delivery()
 	_charters()
@@ -45,9 +52,12 @@ func _return_freight() -> void:
 	sim.flags["chapter2"] = true
 	var grove := sim._add_facility("orchard", Vector2i(55, 40), 0)
 	grove.built = true
+	grove.enabled = ["apples"]
+	sim.cmd_set_staff(grove.id, 1)
 	sim.stock["crates"] = 8
 	sim.stock["apples"] = sim.store_capacity() - 2
 	sim.siding_stock = {"ore": 30, "apples": 20}
+	sim.cmd_set_target("apples", 60)
 	_expect(sim.cmd_set_route("orchard"), "The dispatcher can give fruit first claim.")
 	sim._requests()
 	var orchard_door := sim.access_pos(grove)
@@ -59,6 +69,7 @@ func _return_freight() -> void:
 	sim.tick()
 	_expect(sim.branch_cargo.get("crates", 0) + sim.stock["crates"] == 8 and sim.branch_cargo.has("crates"),
 		"Empty crates enter the branch train from real stock.")
+	_expect(Advisor.explain(sim, grove)["cause"].contains("branch train"), "The orchard can see its crates on the outbound train.")
 	sim.day_time = 31.0
 	sim.tick()
 	_expect(sim._best_source("crates", orchard_door, orchard_door, grove.id).get("src") == ["siding", 0],
@@ -209,6 +220,174 @@ func _returnable_crates() -> void:
 		sim._tick_facility(press)
 	_expect(press.outbuf == {"juice": 4, "crates": 4}, "The press returns all emptied boxes to the pickup yard.")
 	_expect(sim.produced_total.get("crates", 0) == 0, "Returning a crate does not manufacture a new one.")
+	sim.siding_stock["crates"] = 6
+	sim.branch_cargo["crates"] = 8
+	sim.stock["crates"] = 1
+	sim.cmd_set_target("crates", 10)
+	sim._compute_demand()
+	_expect(sim.target_shortfall("crates") == 5 and sim.wanted("crates"),
+		"Stock counts the press's returned boxes, but excludes boxes committed to the orchard.")
+
+
+func _busy_platform() -> Sim:
+	var sim := Sim.new()
+	sim.new_game()
+	sim.flags.merge({"g:sawmill": true, "firewood": true, "workshop": true, "furniture": true, "g:stoneyard": true,
+		"c:p_foundations": true, "g:upgrade": true, "sleepers": true})
+	sim._refresh_unlocks()
+	return sim
+
+
+func _empty_wagons() -> void:
+	var sim := _busy_platform()
+	sim.cmd_set_order("x_sleepers", true)
+	sim.stock["sleepers"] = 8
+	var haul := sim._find_job(sim.workers[0], null)
+	_expect(haul.get("dst") == ["stage", "x_sleepers"],
+		"An empty two-wagon freight can take sleepers even if earlier customers are still waiting for goods.")
+
+
+func _reopened_order() -> void:
+	var sim := _busy_platform()
+	sim.train_phase = Sim.Train.LOADING
+	var logs: Sim.Order = sim.orders["s_logs"]
+	logs.staged = 8
+	sim.cmd_set_order(logs.id, false)
+	# The other orders filled all but one space while the logs were still on the platform.
+	for id in ["s_boards", "s_firewood", "s_crates", "s_furniture", "s_blocks", "s_beams", "s_gears"]:
+		sim.orders[id].loaded = mini(sim.train_capacity() - sim.train_load() - 1, int(sim.data.contract_index[id]["qty"]))
+	sim.cmd_set_order(logs.id, true)
+	var loader: Sim.Worker = sim.workers[0]
+	var job := sim._find_job(loader, null)
+	_expect(job.get("dst") == ["train", logs.id] and job.get("qty") == 1, "A reopened order can fill only the last wagon space.")
+	sim._start_job(loader, job)
+	_expect(sim._find_job(sim.workers[1], null).get("dst") != ["train", logs.id], "Another loader cannot book that space twice.")
+	loader.timer = 1.0
+	sim._tick_job(loader)
+	loader.timer = 1.0
+	sim._tick_job(loader)
+	_expect(sim.train_load() == sim.train_capacity() and logs.staged == 7, "Excess cargo stays on the platform for the next train.")
+	# A hauler taking unwanted cargo back to the warehouse never needs wagon space.
+	sim.cmd_set_order(logs.id, false)
+	sim.orders["s_boards"].loaded -= 1
+	sim.orders["s_boards"].staged = 1
+	sim._start_job(loader, {"kind": "haul", "phase": 0, "item": "logs", "qty": 4, "src": ["stage", logs.id], "dst": ["store", 0]})
+	_expect(sim._find_job(sim.workers[1], null).get("dst") == ["train", "s_boards"], "A platform return leaves the last wagon slot free.")
+
+
+func _change_shift() -> void:
+	var sim := Sim.new()
+	sim.new_game()
+	var wanted_logs := sim.target_shortfall("logs")
+	sim.cmd_set_order("s_logs", false)
+	_expect(wanted_logs - sim.target_shortfall("logs") == 10, "Stock reacts to a suspended order while paused.")
+	var mill := sim._add_facility("sawmill", Vector2i(20, 25), 0)
+	var shop := sim._add_facility("workshop", Vector2i(31, 25), 0)
+	mill.built = true
+	shop.built = true
+	for i in 3:
+		var camp := sim._add_facility("forestry", Vector2i(20 + 4 * i, 20), 0)
+		camp.built = true
+		camp.enabled = ["logs"]
+		sim.cmd_set_staff(camp.id, 1 if i == 2 else 2)
+		sim._assign_staff()
+	_expect(sim.cmd_set_staff(mill.id, 1) and mill.staff.size() == 1 and sim.free_workers() == 0,
+		"Assigning the last hauler updates the roster even while the clock is paused.")
+	_expect(not sim.cmd_set_staff(shop.id, 1), "Two buildings cannot claim the same worker between ticks.")
+	_expect(sim.cmd_set_staff(mill.id, 0) and sim.cmd_set_staff(shop.id, 1) and shop.staff.size() == 1,
+		"A released worker can change posts immediately.")
+
+
+func _unused_materials() -> void:
+	var sim := Sim.new()
+	sim.new_game()
+	sim.flags["furniture"] = true
+	var shop := sim._add_facility("workshop", Vector2i(31, 25), 0)
+	shop.built = true
+	shop.enabled = ["crates", "furniture"]
+	shop.inbuf = {"boards": 6, "beams": 2}
+	shop.incoming = {"beams": 1}
+	shop.recipe = "furniture"
+	shop.progress = 0.5
+	sim.cmd_set_staff(shop.id, 1)
+	sim.cmd_set_recipe(shop.id, "furniture", false)
+	sim._give(["in", shop.id], "beams", 1)
+	_expect(shop.inbuf.get("beams", 0) == 0 and shop.outbuf.get("beams", 0) == 3 and shop.inbuf["boards"] == 6,
+		"Disabling furniture releases unused and incoming beams for hauling but keeps shared boards.")
+	_expect(shop.progress == 0.5 and shop.recipe == "furniture", "The current batch can finish.")
+	for request in sim._requests():
+		_expect(request["dst"] != ["in", shop.id] or request["item"] != "beams", "A final batch must not request more beams.")
+	var site := sim._add_site("build", Vector2(25, 28), {"beams": 3}, 4.0)
+	for tick in 300:
+		sim.tick()
+		if site.delivered.get("beams", 0) == 3:
+			break
+	_expect(site.delivered.get("beams", 0) == 3 and not sim.produced_total.has("beams"),
+		"Haulers can supply a new build from the old bench without creating stock.")
+
+
+func _forest_reservations() -> void:
+	var sim := Sim.new()
+	sim.new_game()
+	var camp := sim._add_facility("forestry", Vector2i(25, 21), 0)
+	camp.built = true
+	var logger: Sim.Worker = sim.workers[0]
+	var cut := sim._find_tree(camp, logger)
+	sim.tree_growth[cut] = 0.0
+	logger.job = {"kind": "gather", "phase": 2, "facility": camp.id, "tile": cut}
+	logger.carry_item = "logs"
+	logger.carry_qty = 1
+	var next := sim._find_tree(camp, sim.workers[1])
+	sim.workers[1].job = {"kind": "gather", "phase": 0, "facility": camp.id, "tile": next}
+	var restored := Sim.new()
+	_expect(restored.load_state(sim.save_state()) and restored.tree_taken.has(next) and not restored.tree_taken.has(cut),
+		"Saving while carrying logs home keeps live reservations and leaves the sapling free to regrow.")
+
+
+func _workshop_advice() -> void:
+	var sim := Sim.new()
+	sim.new_game()
+	var first := sim._add_facility("sawmill", Vector2i(20, 25), 0)
+	var second := sim._add_facility("sawmill", Vector2i(20, 29), 0)
+	var shop := sim._add_facility("workshop", Vector2i(31, 25), 0)
+	first.built = true
+	second.built = true
+	shop.built = true
+	shop.enabled = ["crates"]
+	shop.status = Sim.Status.WAIT_INPUT
+	shop.wait_item = "boards"
+	second.enabled = ["boards"]
+	second.paused = true
+	_expect(Advisor.facility_name(sim, first) != Advisor.facility_name(sim, second), "Two sawmills have distinct names.")
+	_expect(Advisor.explain(sim, first)["headline"] == "No product selected", "Switching off all recipes does not claim that stock targets are met.")
+	var advice := Advisor.explain(sim, shop)
+	_expect(advice.get("supplier") == second.id and advice["cause"].contains("paused"), "Trace a paused supplier by ID, even with another sawmill.")
+	sim.cmd_set_paused(second.id, false)
+	_expect(Advisor.explain(sim, shop)["cause"].contains("no crew"), "An empty bench calls for a worker, not another mill.")
+	second.status = Sim.Status.OUTPUT_FULL
+	second.recipe = "boards"
+	second.outbuf = {"firewood": 16}
+	sim.store().tier = 3
+	sim.stock["firewood"] = sim.store_capacity()
+	advice = Advisor.explain(sim, second)
+	_expect(advice.get("item") == "firewood" and not advice["action"].contains("upgrade"),
+		"Full-yard guidance names the actual pile and respects the warehouse's final tier.")
+
+
+func _roster_names() -> void:
+	var sim := Sim.new()
+	sim.new_game()
+	var first: Sim.Worker = sim.workers[0]
+	_expect(Advisor.worker_name(sim, first) == first.name, "A small crew only needs first names.")
+	while sim.workers.size() < 112:
+		sim._spawn_worker(Vector2(21, 35))
+	var names := {}
+	for worker: Sim.Worker in sim.workers:
+		names[Advisor.worker_name(sim, worker)] = true
+	_expect(names.size() == sim.workers.size(), "Every worker is identifiable in a full valley roster.")
+	var restored := Sim.new()
+	_expect(restored.load_state(sim.save_state()) and Advisor.worker_name(restored, restored.workers[0]) == Advisor.worker_name(sim, first),
+		"Initials survive a reload without changing saved names.")
 
 
 func _workshop_feed() -> void:

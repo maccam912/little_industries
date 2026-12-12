@@ -1,15 +1,14 @@
 extends RefCounted
 ## The in-game interface kit: palette, theme and small constructors for common controls.
-## Sizes are in reference units (540 x 960 portrait). 48 dp is about 64 units on a phone,
-## so anything tappable is at least 56 units tall and most are 60 or more.
+## Sizes are in reference units (540 x 960 portrait).
 
 const ENAMEL := Color("#263C3C")
-const ENAMEL_LIGHT := Color("#2F4847")
+const ENAMEL_LIGHT := Color("#354F4A")
 const ENAMEL_DARK := Color("#1C2E2E")
 const INK := Color("#182B2B")
 const PAPER := Color("#F3E8CE")
 const PAPER_DARK := Color("#E2D5B6")
-const MUTED := Color("#B8C6B8")
+const MUTED := Color("#CDD2BD")
 const SPRUCE := Color("#537869")
 const SAGE := Color("#9CB3A2")
 const BRASS := Color("#F2BA72")
@@ -64,6 +63,15 @@ static func box(color: Color, radius: int = 8, margin: float = 12.0, border: Col
 	return style
 
 
+## Enamel with a thin rim and a darker lip along the bottom.
+static func enamel(color: Color, padding: float, rim: Color = Color("#728579")) -> StyleBoxFlat:
+	var style := box(color, 7, padding, rim, 1)
+	style.shadow_color = Color(INK, 0.48)
+	style.shadow_size = 3
+	style.shadow_offset = Vector2(0, 3)
+	return style
+
+
 static func theme() -> Theme:
 	if _theme:
 		return _theme
@@ -72,11 +80,12 @@ static func theme() -> Theme:
 	t.default_font_size = 19
 	t.set_color("font_color", "Label", PAPER)
 
-	var normal := box(ENAMEL_LIGHT, 7, 10.0, LINE, 1)
+	var normal := box(Color("#42615A"), 6, 9.0, Color("#809589"), 1)
+	normal.border_width_bottom = 3
 	normal.content_margin_left = 14
 	normal.content_margin_right = 14
 	var hover := normal.duplicate()
-	hover.bg_color = Color("#3A5654")
+	hover.bg_color = Color("#517367")
 	hover.border_color = SAGE
 	var pressed := normal.duplicate()
 	pressed.bg_color = ENAMEL_DARK
@@ -108,15 +117,18 @@ static func theme() -> Theme:
 		t.set_constant("icon_max_width", kind, 28)
 
 	t.set_type_variation("Primary", "Button")
-	var primary := box(BRASS, 7, 10.0)
+	var primary := box(BRASS, 6, 10.0, Color("#BC8042"), 1)
+	primary.border_width_bottom = 4
 	primary.content_margin_left = 16
 	primary.content_margin_right = 16
 	var primary_hover := primary.duplicate()
 	primary_hover.bg_color = Color("#FFD394")
 	var primary_pressed := primary.duplicate()
 	primary_pressed.bg_color = Color("#D6A166")
+	primary_pressed.border_width_bottom = 1
 	var primary_disabled := primary.duplicate()
-	primary_disabled.bg_color = Color("#6E6450")
+	primary_disabled.bg_color = Color("#716958")
+	primary_disabled.border_color = Color("#847862")
 	t.set_stylebox("normal", "Primary", primary)
 	t.set_stylebox("hover", "Primary", primary_hover)
 	t.set_stylebox("pressed", "Primary", primary_pressed)
@@ -125,7 +137,7 @@ static func theme() -> Theme:
 	t.set_font("font", "Primary", bold_font())
 	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
 		t.set_color(state, "Primary", INK)
-	t.set_color("font_disabled_color", "Primary", Color("#2E3A36"))
+	t.set_color("font_disabled_color", "Primary", Color("#F3E8CE"))
 	for state in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color", "icon_hover_pressed_color"]:
 		t.set_color(state, "Primary", INK)
 
@@ -140,21 +152,21 @@ static func theme() -> Theme:
 	t.set_stylebox("disabled", "Flat", flat)
 
 	t.set_type_variation("Tab", "Button")
-	var tab := box(Color(0, 0, 0, 0), 8, 4.0)
-	var tab_on := box(Color("#36514F"), 8, 4.0)
-	tab_on.border_color = BRASS
-	tab_on.border_width_top = 3
+	var tab := box(Color.TRANSPARENT, 4, 2.0)
+	var tab_on := box(BRASS, 4, 2.0, TIMBER, 1)
+	tab_on.border_width_bottom = 3
 	t.set_stylebox("normal", "Tab", tab)
-	t.set_stylebox("hover", "Tab", flat_hover)
+	t.set_stylebox("hover", "Tab", box(Color("#FFF6E0"), 4, 2.0))
 	t.set_stylebox("pressed", "Tab", tab_on)
 	t.set_stylebox("hover_pressed", "Tab", tab_on)
-	t.set_font_size("font_size", "Tab", 15)
-	t.set_color("font_color", "Tab", MUTED)
-	t.set_color("font_pressed_color", "Tab", PAPER)
-	t.set_color("font_hover_pressed_color", "Tab", PAPER)
-	t.set_color("icon_normal_color", "Tab", MUTED)
-	t.set_color("icon_pressed_color", "Tab", BRASS)
-	t.set_color("icon_hover_pressed_color", "Tab", BRASS)
+	t.set_font_size("font_size", "Tab", 17)
+	t.set_font("font", "Tab", bold_font())
+	t.set_constant("v_separation", "Tab", 0)
+	t.set_constant("h_separation", "Tab", 0)
+	for state in ["font_color", "font_pressed_color", "font_hover_color", "font_hover_pressed_color"]:
+		t.set_color(state, "Tab", INK)
+	for state in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_hover_pressed_color"]:
+		t.set_color(state, "Tab", Color.WHITE)
 
 	t.set_type_variation("Segment", "Button")
 	var segment := box(Color(0, 0, 0, 0), 6, 6.0)
@@ -184,21 +196,33 @@ static func theme() -> Theme:
 	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color", "font_disabled_color"]:
 		t.set_color(state, "PaperButton", INK)
 
-	t.set_stylebox("panel", "PanelContainer", box(ENAMEL, 10, 12.0, LINE, 1))
+	for state in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color", "icon_hover_pressed_color", "icon_disabled_color"]:
+		t.set_color(state, "PaperButton", INK)
+
+	t.set_stylebox("panel", "PopupMenu", enamel(ENAMEL_DARK, 12.0, TIMBER))
+	t.set_stylebox("hover", "PopupMenu", hover)
+	t.set_constant("v_separation", "PopupMenu", 26)
+	t.set_color("font_color", "PopupMenu", PAPER)
+	t.set_color("font_hover_color", "PopupMenu", BRASS)
+	t.set_color("font_disabled_color", "PopupMenu", SAGE)
+
+	t.set_stylebox("panel", "PanelContainer", enamel(ENAMEL, 12.0))
 	t.set_type_variation("Sheet", "PanelContainer")
-	var sheet := box(ENAMEL, 14, 14.0, Color("#4E6A63"), 1)
+	var sheet := enamel(ENAMEL, 13.0, TIMBER)
+	sheet.border_width_top = 3
 	sheet.shadow_color = Color(0, 0, 0, 0.35)
 	sheet.shadow_size = 12
 	t.set_stylebox("panel", "Sheet", sheet)
 	t.set_type_variation("Bar", "PanelContainer")
-	var bar := box(Color(ENAMEL, 0.95), 12, 6.0, Color("#4E6A63"), 1)
+	var bar := enamel(ENAMEL_DARK, 4.0, Color("#9C8B64"))
 	bar.shadow_color = Color(0, 0, 0, 0.25)
 	bar.shadow_size = 6
 	t.set_stylebox("panel", "Bar", bar)
 	t.set_type_variation("Card", "PanelContainer")
-	t.set_stylebox("panel", "Card", box(ENAMEL_LIGHT, 9, 12.0))
+	t.set_stylebox("panel", "Card", box(ENAMEL_LIGHT, 5, 12.0))
 	t.set_type_variation("Paper", "PanelContainer")
-	var paper := box(PAPER, 6, 12.0, Color("#CDBE9C"), 1)
+	var paper := box(PAPER, 4, 12.0, Color("#CAB992"), 1)
+	paper.border_width_bottom = 3
 	paper.shadow_color = Color(0, 0, 0, 0.22)
 	paper.shadow_size = 4
 	paper.shadow_offset = Vector2(0, 2)
@@ -220,7 +244,7 @@ static func theme() -> Theme:
 	t.set_type_variation("Ink", "Label")
 	t.set_color("font_color", "Ink", INK)
 	t.set_type_variation("InkMuted", "Label")
-	t.set_color("font_color", "InkMuted", Color("#55625D"))
+	t.set_color("font_color", "InkMuted", Color("#4C5951"))
 	t.set_font_size("font_size", "InkMuted", 16)
 	t.set_type_variation("InkTitle", "Label")
 	t.set_color("font_color", "InkTitle", INK)
@@ -240,7 +264,7 @@ static func theme() -> Theme:
 	t.set_stylebox("background", "ProgressPaper", box(Color("#D9CBAA"), 4, 0.0))
 	t.set_stylebox("fill", "ProgressPaper", box(SPRUCE, 4, 0.0))
 
-	var grabber := box(Color("#5D7A72"), 4, 0.0)
+	var grabber := box(Color("#8DA899"), 4, 0.0)
 	t.set_stylebox("scroll", "VScrollBar", box(Color(0, 0, 0, 0), 4, 2.0))
 	t.set_stylebox("grabber", "VScrollBar", grabber)
 	t.set_stylebox("grabber_highlight", "VScrollBar", grabber)
@@ -250,6 +274,13 @@ static func theme() -> Theme:
 	separator.thickness = 1
 	t.set_stylebox("separator", "HSeparator", separator)
 	t.set_constant("separation", "HSeparator", 12)
+	t.set_stylebox("normal", "LineEdit", box(ENAMEL_DARK, 5, 10.0, SAGE, 1))
+	t.set_stylebox("focus", "LineEdit", focus)
+	t.set_color("font_color", "LineEdit", PAPER)
+	t.set_color("caret_color", "LineEdit", BRASS)
+	t.set_stylebox("slider", "HSlider", box(INK, 3, 4))
+	t.set_stylebox("grabber_area", "HSlider", box(BRASS, 3, 4))
+	t.set_stylebox("grabber_area_highlight", "HSlider", box(BRASS, 3, 4))
 	t.set_stylebox("panel", "TooltipPanel", box(INK, 6, 8.0))
 	t.set_color("font_color", "TooltipLabel", PAPER)
 	_theme = t
@@ -325,6 +356,7 @@ static func spacer(width: float = 0.0) -> Control:
 
 static func image(texture: Texture2D, size: Vector2) -> TextureRect:
 	var node := TextureRect.new()
+	node.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	node.texture = texture
 	node.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	node.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED

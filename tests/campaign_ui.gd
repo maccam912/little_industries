@@ -52,6 +52,9 @@ func _exercise(viewport_size: Vector2i) -> void:
 	await _check_sheet(game, orientation + "-plans")
 	_press(game._sheet_content, "Build prototype", true)
 	_expect(not sim.sites.is_empty(), "A drawing-office prototype enters the logistics queue.")
+	_press(game._sheet_content, "0/5 pig iron")
+	_expect(game.panel_name == "supply" and game.panel_arg == "iron", "A prototype's delivery count traces to its supplier.")
+	game._previous_panel()
 	game.open_panel("orders", "p_mine_camp")
 	await _check_sheet(game, orientation + "-project")
 	_press(game._sheet_content, "Bricks")
@@ -65,11 +68,15 @@ func _exercise(viewport_size: Vector2i) -> void:
 	_expect(sim.priority_order == "s_logs", "An active standing order can claim wagon space first.")
 	_press(game._sheet_content, "Release priority")
 	_expect(sim.priority_order == "", "The dispatcher can release wagon space.")
+	await _dispatch(game, sim, orientation)
 	for chapter in range(2, 5):
 		sim.flags["chapter%d" % chapter] = true
 	sim.flags["engine"] = true
 	sim.goal_index = sim.data.goals.size() - 1
 	sim._refresh_unlocks()
+	game.open_panel("orders", "p_erecting")
+	_press(game._sheet_content, "Build locomotive works")
+	_expect(game.panel_name == "build" and game.panel_arg == "engine_works", "The first assembly order points to the missing works.")
 	var charters := ["x_mail_service", "x_mineral_service"]
 	_expect(game._goal_order(charters) == "x_mail_seats", "Show me finds the first available charter link.")
 	sim.cmd_set_order("x_mineral_running", true)
@@ -108,18 +115,60 @@ func _exercise(viewport_size: Vector2i) -> void:
 	await _check_sheet(game, orientation + "-railway")
 	_press(game._sheet_content, "Orchard service")
 	_expect(sim.route_mode == "orchard", "The branch dispatcher accepts an orchard consist.")
+	game._sheet_content._engine_name.text = " "
+	_press(game._sheet_content, "Put engine into service")
+	_expect(not sim.locomotive_commissioned, "An empty name leaves the engine at the shed.")
 	game._sheet_content._engine_name.text = "River Star"
 	_press(game._sheet_content, "Put engine into service")
 	_expect(sim.locomotive_name == "River Star" and sim.locomotive_commissioned, "The first locomotive is named and commissioned.")
 	_press(game._sheet_content, "Ride with the engine")
 	_expect(game.panel_name == "" and game.world.following_train, "Ride closes the sheet and follows the locomotive.")
-	game.world.stop_follow_train()
+	game.world.stop_following()
 	sim._check_goals()
 	game.open_panel("valley")
 	await _check_sheet(game, orientation + "-valley")
 	game.audio.silence()
 	game.queue_free()
 	await create_timer(0.4).timeout
+
+
+func _dispatch(game: Control, sim: Sim, orientation: String) -> void:
+	sim.flags["g:crates"] = true
+	sim._refresh_unlocks()
+	game.open_panel("orders")
+	_press(game._sheet_content, "Standing")
+	_press(game._sheet_content, "Trace goods")
+	_press(game._sheet_content, "+10")
+	_press(game._sheet_content, "−1")
+	_expect(sim.export_reserve.get("logs") == 9, "Freight reserves can be adjusted by tens and singles.")
+	await _check_sheet(game, orientation + "-reserve")
+	game._previous_panel()
+	_expect(game.panel_name == "orders" and game._sheet_content._group == "Standing", "Back restores the selected order tab.")
+	_press(game._sheet_content, "Special")
+	_press(game._sheet_content, "Accept order")
+	_press(game._sheet_content, "Load first")
+	var order: Sim.Order = sim.orders["x_harvest"]
+	_expect(order.active and sim.priority_order == order.id, "Accepted specials can take the next wagon.")
+	order.progress = 6
+	order.staged = 3
+	order.loading = 1
+	order.loaded = 2
+	sim.train_phase = Sim.Train.LOADING
+	game._refresh_hud()
+	game._sheet_content.refresh()
+	_expect(is_equal_approx(game._sheet_content._rows[0]["bar"].value, 0.5), "A loader's cargo stays on the slip until it reaches the wagon.")
+	await _check_sheet(game, orientation + "-special")
+	_press(game._sheet_content, "Pause deliveries")
+	_expect(not order.active and sim.priority_order == "", "Pausing a special frees the priority slot.")
+	_press(game._sheet_content, "Resume deliveries")
+	_expect(order.active and order.progress == 6, "Resuming a special keeps previously shipped goods.")
+	order.staged = 0
+	order.loading = 0
+	order.loaded = 0
+	sim.train_phase = Sim.Train.AWAY
+	game.open_panel("valley")
+	_press(game._sheet_content, "Branch freight")
+	_expect(game.panel_name == "railway" and game._sheet_content._timetable.text.contains("0:10"), "The valley gives the branch's first departure time.")
 
 
 func _trace_cargo(game: Control, sim: Sim, orientation: String) -> void:
@@ -140,7 +189,7 @@ func _trace_cargo(game: Control, sim: Sim, orientation: String) -> void:
 	await _check_sheet(game, orientation + "-concrete")
 	panel._locate.pressed.emit()
 	_expect(game.world.following_train and game.world.following_branch, "Locate follows the branch service carrying the ingredient.")
-	game.world.stop_follow_train()
+	game.world.stop_following()
 	game.open_panel("supply", "concrete")
 	panel = game._sheet_content
 	status = panel._workshops.keys()[0]
@@ -151,7 +200,8 @@ func _trace_cargo(game: Control, sim: Sim, orientation: String) -> void:
 	panel.update()
 	_expect(status.text.contains("2 being carried to this bench") and panel._target["kind"] == "worker", "The bench delivery takes precedence over an unassigned train load.")
 	panel._locate.pressed.emit()
-	_expect(game.world.focus.is_equal_approx(worker.pos), "Locate frames the actual carrier.")
+	_expect(game.world.focus.is_equal_approx(worker.pos) and game.world.following_worker == worker.id, "The camera follows the actual carrier.")
+	game.world.stop_following()
 	worker.job = {}
 	worker.carry_qty = 0
 	worker.carry_item = ""

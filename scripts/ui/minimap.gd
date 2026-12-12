@@ -85,7 +85,8 @@ func _draw() -> void:
 	for worker: Sim.Worker in sim.workers:
 		draw_rect(Rect2(worker.pos - Vector2(0.6, 0.6), Vector2(1.2, 1.2)), UI.PAPER)
 	var world: Node2D = game.world
-	var corners := [Vector2.ZERO, Vector2(world.screen_size.x, 0), world.screen_size, Vector2(0, world.screen_size.y)]
+	var area: Rect2 = world.viewport_rect
+	var corners := [area.position, Vector2(area.end.x, area.position.y), area.end, Vector2(area.position.x, area.end.y)]
 	var outline := PackedVector2Array()
 	for corner in corners:
 		outline.append(world.screen_to_tile(corner))

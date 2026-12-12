@@ -18,14 +18,17 @@ Every worker in the valley is simulated and drawn doing their actual job: fellin
 
 ### Playing
 
-- Follow the goal card at the top. **Show me** opens the right panel or points the camera.
-- **Build** places buildings. Placement starts on a spot that works, and haulers bring the materials.
-- Tap a building to see what it is doing, why it is waiting, and what to do about it.
-- **Production** names the depot's biggest problem. **Orders** shows the freight, standing orders, Riverbend's homes and the bridge.
+- Tap the goal ticket to fold or unfold it. **Show me** takes you to the next job. **Visit site** checks on a building under construction.
+- Choose a building in **Build**. Drag the map to move the footprint and turn the building to face its entrance toward the yard. Cancel to return to your previous view.
+- Tap a building or its shortage bubble to see what it needs. Follow a missing ingredient to its supplier, then use Back to return to the original workshop.
+- **Production** can show just the shops that are held up, paused, short of workers or under construction. **Stock** helps you find shortages, full stores and freight reserves.
+- Tap the crew at the top to hire someone or follow a worker on their rounds. Drag the map to stop following.
+- Open **Orders** to see what will go on the next train. You can pause a special delivery and pick up where you left off.
 - Tap a component on a project slip to trace it through its recipes, suppliers and current hauls. Set a freight reserve to hold material back for local work, or give a customer first call on the next train.
 - Open **Valley** for engineering plans and branch freight. A drawing office builds one prototype at a time. Return trains bring ore or orchard produce back to the depot and can take empty crates out to the far bank.
 - Drag to move, pinch or scroll to zoom. The turn buttons, or **Q** and **E**, rotate the view a quarter turn.
-- Keyboard: **Space** pauses, **1** to **3** set the speed, **B**, **P**, **O**, **S** and **V** open the panels, **R** turns a building while placing it, **Esc** goes back.
+- Choose **Watch the valley** in the menu or press **H** to hide the controls. Tap the valley to bring them back. **Home** returns the camera to the depot.
+- **Space** pauses and resumes at your previous speed. **1** to **3** set the speed. **B**, **P**, **O**, **S** and **V** open the panels. **R** turns a building while placing it. **Esc** goes back.
 
 - [Game design guide](docs/game-design-guide.md)
 - [Design bible](docs/design-bible.md)

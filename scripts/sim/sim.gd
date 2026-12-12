@@ -246,6 +246,7 @@ func new_game(new_seed: int = 7) -> void:
 	_refresh_unlocks()
 	for order: Order in orders.values():
 		order.fresh = false
+	_compute_demand()
 
 
 func _load_world() -> void:
@@ -530,6 +531,7 @@ func contract_site_pos(contract: Dictionary) -> Vector2:
 func cmd_set_reserve(item: String, quantity: int) -> void:
 	if data.items.has(item):
 		export_reserve[item] = clampi(quantity, 0, MAX_TARGET)
+		_requests_valid = false
 
 
 func cmd_set_route(mode: String) -> bool:
@@ -642,7 +644,7 @@ func cmd_remove_motor(facility_id: int) -> bool:
 		return false
 	facility.motorized = false
 	facility.outbuf["motors"] = facility.outbuf.get("motors", 0) + 1
-	_requests_valid = false
+	_refresh_demand()
 	return true
 
 
@@ -890,6 +892,12 @@ func _depart() -> void:
 
 # --- Demand and recipes --------------------------------------------------------------------
 
+## Player commands may change stock or requests while the clock is paused.
+func _refresh_demand() -> void:
+	_requests_valid = false
+	_compute_demand()
+
+
 func _compute_demand() -> void:
 	_available.clear()
 	_demand.clear()
@@ -905,7 +913,7 @@ func _compute_demand() -> void:
 	for facility: Facility in facilities.values():
 		for item in facility.outbuf:
 			_available[item] = _available.get(item, 0) + facility.outbuf[item]
-		if facility.built and not facility.paused and facility.recipe != "" and facility.staff_target > 0:
+		if _wants_inputs(facility):
 			var inputs: Dictionary = data.recipes[facility.recipe]["inputs"]
 			for item in inputs:
 				var missing: int = _input_want(facility, item) - facility.inbuf.get(item, 0) - facility.incoming.get(item, 0) - _yard_stock(facility, item)
@@ -941,11 +949,16 @@ func demand(item: String) -> int:
 
 
 func wanted(item: String) -> bool:
+	return target_shortfall(item) > 0
+
+
+## How many more units the workshops need to make for open requests and the stock target.
+func target_shortfall(item: String) -> int:
 	var supply: int = _available.get(item, 0)
 	if item == "crates":
 		# Boxes on the orchard side of the bridge are committed to the next crop.
 		supply -= siding_stock.get(item, 0) + branch_cargo.get(item, 0)
-	return supply < targets.get(item, 0) + _demand.get(item, 0)
+	return maxi(int(targets.get(item, 0)) + demand(item) - supply, 0)
 
 
 func recipe_unlocked(recipe: String) -> bool:
@@ -962,6 +975,28 @@ func has_flags(required: Array) -> bool:
 func _input_want(facility: Facility, item: String) -> int:
 	var per_cycle: int = data.recipes[facility.recipe]["inputs"][item]
 	return per_cycle * (3 + facility.tier)
+
+
+func _wants_inputs(facility: Facility) -> bool:
+	return facility.built and not facility.paused and facility.staff_target > 0 and facility.enabled.has(facility.recipe)
+
+
+## Inputs for the batch in progress were consumed when work started. Haulers
+## can collect leftovers that no other enabled recipe still needs.
+func _release_unused_inputs(facility: Facility) -> void:
+	for item in facility.inbuf:
+		var count: int = facility.inbuf[item]
+		if count <= 0:
+			continue
+		var needed := false
+		for recipe in facility.enabled:
+			if data.recipes[recipe]["inputs"].has(item):
+				needed = true
+				break
+		if not needed:
+			facility.inbuf[item] = 0
+			facility.outbuf[item] = facility.outbuf.get(item, 0) + count
+			_requests_valid = false
 
 
 func _yard_stock(facility: Facility, item: String) -> int:
@@ -1008,8 +1043,11 @@ func _stat(facility: Facility, kind: int) -> void:
 
 func out_total(facility: Facility) -> int:
 	var total := 0
+	# Unused ingredients awaiting pickup don't occupy finished product racks.
+	var products: Dictionary = data.facilities[facility.type]["products"]
 	for item in facility.outbuf:
-		total += facility.outbuf[item]
+		if products.has(item):
+			total += facility.outbuf[item]
 	return total
 
 
@@ -1503,6 +1541,28 @@ func _tick_operator(worker: Worker, facility: Facility) -> void:
 			events.append({"type": "work", "facility": facility.id, "pos": worker.pos, "kind": facility.type, "tier": facility.tier})
 
 
+## Count mature trees loggers could take after clearing a proposed camp's yard.
+func trees_in_reach(type: String, tile: Vector2i) -> int:
+	var size: int = data.facilities[type]["size"]
+	var radius: int = data.facilities[type]["radius"]
+	var footprint := Rect2i(tile, Vector2i.ONE * size)
+	var centre := Vector2(tile) + Vector2.ONE * size * 0.5
+	var count := 0
+	for y in range(maxi(int(centre.y) - radius, 0), mini(int(centre.y) + radius + 1, H)):
+		for x in range(maxi(int(centre.x) - radius, 0), mini(int(centre.x) + radius + 1, W)):
+			if tree_growth[y * W + x] < 1.0 or footprint.has_point(Vector2i(x, y)):
+				continue
+			if _tree_in_range(x, y, centre, radius):
+				count += 1
+	return count
+
+
+func _tree_in_range(x: int, y: int, centre: Vector2, radius: int) -> bool:
+	var spot := Vector2(x + 0.5, y + 0.5)
+	return (not tree_taken.has(y * W + x) and spot.distance_squared_to(centre) <= radius * radius
+			and (chapter_done or spot.x <= WorldGen.river_center(spot.y)))
+
+
 func _find_tree(facility: Facility, worker: Worker) -> int:
 	var radius: int = int(data.facilities[facility.type]["radius"])
 	var centre := facility_center(facility)
@@ -1511,15 +1571,10 @@ func _find_tree(facility: Facility, worker: Worker) -> int:
 	for y in range(maxi(int(centre.y) - radius, 0), mini(int(centre.y) + radius + 1, H)):
 		for x in range(maxi(int(centre.x) - radius, 0), mini(int(centre.x) + radius + 1, W)):
 			var index := y * W + x
-			if tree_growth[index] < 1.0 or tree_taken.has(index):
+			if tree_growth[index] < 1.0 or not _tree_in_range(x, y, centre, radius):
 				continue
 			var spot := Vector2(x + 0.5, y + 0.5)
-			if not chapter_done and spot.x > WorldGen.river_center(spot.y):
-				continue
-			var away := spot.distance_to(centre)
-			if away > radius:
-				continue
-			var score := away + spot.distance_to(worker.pos) * 0.3
+			var score := spot.distance_to(centre) + spot.distance_to(worker.pos) * 0.3
 			if score < best_score:
 				best_score = score
 				best = index
@@ -1763,6 +1818,8 @@ func _give(endpoint: Array, item: String, amount: int, producer_id: int = 0) -> 
 			var facility: Facility = facilities.get(endpoint[1])
 			if facility != null:
 				facility.inbuf[item] = facility.inbuf.get(item, 0) + amount
+				# The recipe might have been switched off while the cart was on its way.
+				_release_unused_inputs(facility)
 				return
 		"site":
 			var site: Site = sites.get(endpoint[1])
@@ -1770,9 +1827,10 @@ func _give(endpoint: Array, item: String, amount: int, producer_id: int = 0) -> 
 				site.delivered[item] = site.delivered.get(item, 0) + amount
 				if site.contract != "" and facilities.has(producer_id):
 					var producer: Facility = facilities[producer_id]
-					var delivery: Dictionary = producer.contributions.get(site.contract, {})
-					delivery[item] = delivery.get(item, 0) + amount
-					producer.contributions[site.contract] = delivery
+					if producer.made_items.has(item):
+						var delivery: Dictionary = producer.contributions.get(site.contract, {})
+						delivery[item] = delivery.get(item, 0) + amount
+						producer.contributions[site.contract] = delivery
 				return
 		"stage":
 			var order: Order = orders[endpoint[1]]
@@ -1782,11 +1840,11 @@ func _give(endpoint: Array, item: String, amount: int, producer_id: int = 0) -> 
 		"train":
 			var order: Order = orders[endpoint[1]]
 			order.loading = maxi(0, order.loading - amount)
-			if train_phase == Train.LOADING:
-				order.loaded += amount
+			var loaded := clampi(train_capacity() - train_load(), 0, amount) if train_phase == Train.LOADING else 0
+			order.staged += amount - loaded
+			if loaded > 0:
+				order.loaded += loaded
 				events.append({"type": "loaded", "order": order.id, "item": item})
-			else:
-				order.staged += amount
 			return
 	stock[item] = stock.get(item, 0) + amount
 
@@ -1821,7 +1879,7 @@ func _requests() -> Array:
 			has_output = true
 		if has_output:
 			_facilities_with_output.append(facility)
-		if not facility.built or facility.paused or facility.recipe == "" or facility.staff_target == 0:
+		if not _wants_inputs(facility):
 			continue
 		var inputs: Dictionary = data.recipes[facility.recipe]["inputs"]
 		for item in inputs:
@@ -1848,10 +1906,19 @@ func _requests() -> Array:
 			if missing > 0:
 				list.append({"dst": ["site", site.id], "pos": site.pos, "item": item, "qty": missing, "prio": prio})
 	var room := train_capacity()
+	# A reopened order may still have cargo on the platform when other customers
+	# have claimed its original wagon space. Count each assigned loader once.
+	var loading_room := room
 	for order: Order in orders.values():
 		room -= order.loaded + order.loading
+		loading_room -= order.loaded + order.loading
 		if order.active:
 			room -= order.staged + order.incoming
+	if train_phase == Train.LOADING:
+		for worker: Worker in workers:
+			var job := worker.job
+			if job.get("kind") == "haul" and job["phase"] == 0 and job["dst"][0] == "train":
+				loading_room -= job["qty"]
 	var soon := train_phase != Train.AWAY or (train_day != day and day_time > TRAIN_ARRIVES - 40.0)
 	for contract: Dictionary in data.contracts:
 		var order: Order = orders[contract["id"]]
@@ -1863,14 +1930,13 @@ func _requests() -> Array:
 			if contract["type"] == "standing" and export_reserve.get(contract["item"], 0) > 0:
 				missing = mini(missing, _saleable_stock(contract["item"]))
 			if missing > 0:
-				# An idle older customer must not reserve a regional wagon for goods that don't exist.
-				if not chapter_done and priority_order.is_empty():
-					room -= missing
+				# _start_job books space for an actual pickup and expires this list.
+				# An unfilled order on paper alone must never block ready goods.
 				list.append({"dst": ["stage", order.id], "pos": stage_pos(order.id), "item": contract["item"],
 					"qty": missing, "prio": (57.0 if soon else 50.0) + dispatch_bonus})
-			if train_phase == Train.LOADING and order.staged - order.reserved > 0:
+			if train_phase == Train.LOADING and loading_room > 0 and order.staged - order.reserved > 0:
 				list.append({"dst": ["train", order.id], "pos": load_pos(order.id), "item": contract["item"],
-					"qty": order.staged - order.reserved, "prio": 90.0 + dispatch_bonus, "src": ["stage", order.id],
+					"qty": mini(loading_room, order.staged - order.reserved), "prio": 90.0 + dispatch_bonus, "src": ["stage", order.id],
 					"src_pos": stage_pos(order.id), "hurry": true})
 		elif order.staged - order.reserved > 0 and store_room(contract["item"]) > 0:
 			# The order was switched off. Bring its goods back from the platform.
@@ -1999,7 +2065,7 @@ func _add_site(kind: String, pos: Vector2, needs: Dictionary, labor: float) -> S
 	site.needs = needs.duplicate()
 	site.labor = labor
 	sites[site.id] = site
-	_requests_valid = false
+	_refresh_demand()
 	return site
 
 
@@ -2402,7 +2468,7 @@ func cmd_demolish(facility_id: int) -> bool:
 			solid[index] = 0
 			_astar.set_point_solid(cell[0], false)
 	facilities.erase(facility.id)
-	_requests_valid = false
+	_refresh_demand()
 	events.append({"type": "demolished", "facility": facility_id, "refund": refund})
 	return true
 
@@ -2415,6 +2481,9 @@ func cmd_set_staff(facility_id: int, count: int) -> bool:
 	if count > facility.staff.size() + free_workers():
 		return false
 	facility.staff_target = count
+	# Keep the roster and the number of available haulers accurate while paused.
+	_assign_staff()
+	_refresh_demand()
 	return true
 
 
@@ -2429,6 +2498,7 @@ func cmd_set_paused(facility_id: int, paused: bool) -> void:
 	var facility: Facility = facilities.get(facility_id)
 	if facility != null:
 		facility.paused = paused
+		_refresh_demand()
 
 
 func cmd_set_recipe(facility_id: int, recipe: String, enabled: bool) -> void:
@@ -2439,6 +2509,8 @@ func cmd_set_recipe(facility_id: int, recipe: String, enabled: bool) -> void:
 		facility.enabled.append(recipe)
 	elif not enabled:
 		facility.enabled.erase(recipe)
+		_release_unused_inputs(facility)
+	_refresh_demand()
 
 
 func cmd_set_target(item: String, amount: int) -> void:
@@ -2493,7 +2565,7 @@ func cmd_set_order(order_id: String, active: bool) -> bool:
 		order.active = active
 		if not active and priority_order == order_id:
 			priority_order = ""
-		_requests_valid = false
+		_refresh_demand()
 		return true
 	if order.active or not active:
 		return false
@@ -2588,6 +2660,7 @@ func load_state(state: Dictionary) -> bool:
 		_unpack(facility, packed)
 		if not data.facilities.has(facility.type):
 			return false
+		_release_unused_inputs(facility)
 		facilities[facility.id] = facility
 		for cell in _footprint(facility.type, facility.tile, facility.rot):
 			var index: int = cell[0].y * W + cell[0].x
@@ -2624,7 +2697,7 @@ func load_state(state: Dictionary) -> bool:
 	siding_reserved.clear()
 	siding_incoming.clear()
 	for worker: Worker in workers:
-		if worker.job.get("kind", "") == "gather":
+		if worker.job.get("kind", "") == "gather" and worker.job["phase"] < 2:
 			tree_taken[worker.job["tile"]] = true
 		elif worker.job.get("kind", "") == "haul":
 			if worker.job["phase"] == 1 and worker.job["dst"][0] == "train":

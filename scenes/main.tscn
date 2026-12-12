@@ -1,9 +1,8 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1"]
-[ext_resource type="Theme" path="res://assets/ui/menu-theme.tres" id="2"]
+[ext_resource type="Script" path="res://scripts/ui/station_sign.gd" id="2"]
 [ext_resource type="Script" path="res://scripts/game/game_screen.gd" id="3"]
-[ext_resource type="Texture2D" path="res://assets/ui/app-icon.png" id="4"]
 
 [node name="LittleIndustries" type="Control"]
 layout_mode = 1
@@ -12,7 +11,6 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme = ExtResource("2")
 script = ExtResource("1")
 
 [node name="Backdrop" type="ColorRect" parent="."]
@@ -72,56 +70,55 @@ layout_mode = 2
 theme_override_constants/separation = 26
 vertical = true
 
-[node name="Brand" type="VBoxContainer" parent="SafeArea/TitleScreen/TitleLayout"]
+[node name="Brand" type="Control" parent="SafeArea/TitleScreen/TitleLayout"]
 layout_mode = 2
+custom_minimum_size = Vector2(444, 284)
 size_flags_vertical = 4
-theme_override_constants/separation = 14
-
-[node name="DepotBadge" type="TextureRect" parent="SafeArea/TitleScreen/TitleLayout/Brand"]
-layout_mode = 2
-custom_minimum_size = Vector2(148, 148)
-size_flags_horizontal = 4
-mouse_filter = 2
-texture = ExtResource("4")
-expand_mode = 1
-stretch_mode = 5
-
-[node name="Title" type="Label" parent="SafeArea/TitleScreen/TitleLayout/Brand"]
-layout_mode = 2
-text = "Little Industries"
-theme_type_variation = &"Heading"
-theme_override_font_sizes/font_size = 62
-horizontal_alignment = 1
+script = ExtResource("2")
 
 [node name="Actions" type="VBoxContainer" parent="SafeArea/TitleScreen/TitleLayout"]
+unique_name_in_owner = true
 layout_mode = 2
-custom_minimum_size = Vector2(360, 0)
+custom_minimum_size = Vector2(356, 0)
+size_flags_horizontal = 4
 size_flags_vertical = 4
-theme_override_constants/separation = 14
+theme_override_constants/separation = 12
+
+[node name="DepotSummary" type="Label" parent="SafeArea/TitleScreen/TitleLayout/Actions"]
+unique_name_in_owner = true
+layout_mode = 2
+horizontal_alignment = 1
+theme_type_variation = &"Strong"
 
 [node name="Continue" type="Button" parent="SafeArea/TitleScreen/TitleLayout/Actions"]
 unique_name_in_owner = true
 layout_mode = 2
-custom_minimum_size = Vector2(0, 70)
+custom_minimum_size = Vector2(0, 62)
 text = "Continue"
-theme_type_variation = &"PrimaryButton"
+theme_type_variation = &"Primary"
 
 [node name="NewGame" type="Button" parent="SafeArea/TitleScreen/TitleLayout/Actions"]
 unique_name_in_owner = true
 layout_mode = 2
-custom_minimum_size = Vector2(0, 70)
-text = "New Game"
+custom_minimum_size = Vector2(0, 62)
+text = "Start a new depot"
 
-[node name="TitleSettings" type="Button" parent="SafeArea/TitleScreen/TitleLayout/Actions"]
+[node name="TitleOptions" type="HBoxContainer" parent="SafeArea/TitleScreen/TitleLayout/Actions"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="TitleSettings" type="Button" parent="SafeArea/TitleScreen/TitleLayout/Actions/TitleOptions"]
+size_flags_horizontal = 3
 unique_name_in_owner = true
 layout_mode = 2
-custom_minimum_size = Vector2(0, 70)
+custom_minimum_size = Vector2(0, 62)
 text = "Settings"
 
-[node name="Quit" type="Button" parent="SafeArea/TitleScreen/TitleLayout/Actions"]
+[node name="Quit" type="Button" parent="SafeArea/TitleScreen/TitleLayout/Actions/TitleOptions"]
+size_flags_horizontal = 3
 unique_name_in_owner = true
 layout_mode = 2
-custom_minimum_size = Vector2(0, 70)
+custom_minimum_size = Vector2(0, 62)
 text = "Quit"
 
 [node name="TitleStatus" type="Label" parent="SafeArea/TitleScreen/TitleLayout/Actions"]
@@ -129,9 +126,9 @@ unique_name_in_owner = true
 layout_mode = 2
 text = ""
 theme_type_variation = &"MutedLabel"
-theme_override_font_sizes/font_size = 23
+theme_override_font_sizes/font_size = 18
 horizontal_alignment = 1
-custom_minimum_size = Vector2(0, 34)
+custom_minimum_size = Vector2(0, 26)
 autowrap_mode = 3
 
 [node name="PauseScreen" type="CenterContainer" parent="SafeArea"]
@@ -157,47 +154,54 @@ theme_override_constants/margin_bottom = 10
 [node name="Content" type="VBoxContainer" parent="SafeArea/PauseScreen/Panel/Padding"]
 layout_mode = 2
 custom_minimum_size = Vector2(352, 0)
-theme_override_constants/separation = 13
+theme_override_constants/separation = 9
 
 [node name="MenuHeading" type="Label" parent="SafeArea/PauseScreen/Panel/Padding/Content"]
 layout_mode = 2
-text = "Depot Menu"
+text = "At the depot"
 theme_type_variation = &"Heading"
+theme_override_font_sizes/font_size = 38
 horizontal_alignment = 1
 
 [node name="Resume" type="Button" parent="SafeArea/PauseScreen/Panel/Padding/Content"]
 unique_name_in_owner = true
 layout_mode = 2
-custom_minimum_size = Vector2(0, 70)
+custom_minimum_size = Vector2(0, 62)
 text = "Resume"
-theme_type_variation = &"PrimaryButton"
+theme_type_variation = &"Primary"
 
 [node name="SaveGame" type="Button" parent="SafeArea/PauseScreen/Panel/Padding/Content"]
 unique_name_in_owner = true
 layout_mode = 2
-custom_minimum_size = Vector2(0, 70)
-text = "Save Game"
+custom_minimum_size = Vector2(0, 62)
+text = "Save depot"
+
+[node name="Watch" type="Button" parent="SafeArea/PauseScreen/Panel/Padding/Content"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(0, 56)
+text = "Watch the valley"
 
 [node name="PauseSettings" type="Button" parent="SafeArea/PauseScreen/Panel/Padding/Content"]
 unique_name_in_owner = true
 layout_mode = 2
-custom_minimum_size = Vector2(0, 70)
+custom_minimum_size = Vector2(0, 62)
 text = "Settings"
 
 [node name="ReturnToTitle" type="Button" parent="SafeArea/PauseScreen/Panel/Padding/Content"]
 unique_name_in_owner = true
 layout_mode = 2
-custom_minimum_size = Vector2(0, 70)
-text = "Save & Return to Title"
+custom_minimum_size = Vector2(0, 62)
+text = "Save and return to title"
 
 [node name="MenuStatus" type="Label" parent="SafeArea/PauseScreen/Panel/Padding/Content"]
 unique_name_in_owner = true
 layout_mode = 2
 text = ""
 theme_type_variation = &"MutedLabel"
-theme_override_font_sizes/font_size = 23
+theme_override_font_sizes/font_size = 18
 horizontal_alignment = 1
-custom_minimum_size = Vector2(0, 34)
+custom_minimum_size = Vector2(0, 26)
 autowrap_mode = 3
 
 [node name="SettingsScreen" type="CenterContainer" parent="SafeArea"]
@@ -229,13 +233,14 @@ theme_override_constants/separation = 14
 layout_mode = 2
 text = "Settings"
 theme_type_variation = &"Heading"
+theme_override_font_sizes/font_size = 38
 
 [node name="VolumeHeader" type="HBoxContainer" parent="SafeArea/SettingsScreen/Panel/Padding/Content"]
 layout_mode = 2
 
 [node name="MasterVolume" type="Label" parent="SafeArea/SettingsScreen/Panel/Padding/Content/VolumeHeader"]
 layout_mode = 2
-text = "Master Volume"
+text = "Volume"
 
 [node name="Gap" type="Control" parent="SafeArea/SettingsScreen/Panel/Padding/Content/VolumeHeader"]
 layout_mode = 2
@@ -262,12 +267,12 @@ theme_override_constants/separation = 8
 
 [node name="OrientationLabel" type="Label" parent="SafeArea/SettingsScreen/Panel/Padding/Content/OrientationRow"]
 layout_mode = 2
-text = "Screen Orientation"
+text = "Screen orientation"
 
 [node name="Orientation" type="OptionButton" parent="SafeArea/SettingsScreen/Panel/Padding/Content/OrientationRow"]
 unique_name_in_owner = true
 layout_mode = 2
-custom_minimum_size = Vector2(0, 70)
+custom_minimum_size = Vector2(0, 62)
 accessibility_name = "Screen Orientation"
 
 [node name="SettingsActions" type="BoxContainer" parent="SafeArea/SettingsScreen/Panel/Padding/Content"]
@@ -280,15 +285,15 @@ vertical = true
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-custom_minimum_size = Vector2(0, 70)
+custom_minimum_size = Vector2(0, 62)
 text = "Apply"
-theme_type_variation = &"PrimaryButton"
+theme_type_variation = &"Primary"
 
 [node name="CancelSettings" type="Button" parent="SafeArea/SettingsScreen/Panel/Padding/Content/SettingsActions"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-custom_minimum_size = Vector2(0, 70)
+custom_minimum_size = Vector2(0, 62)
 text = "Cancel"
 
 [node name="SettingsStatus" type="Label" parent="SafeArea/SettingsScreen/Panel/Padding/Content"]
@@ -296,9 +301,9 @@ unique_name_in_owner = true
 layout_mode = 2
 text = ""
 theme_type_variation = &"MutedLabel"
-theme_override_font_sizes/font_size = 23
+theme_override_font_sizes/font_size = 18
 horizontal_alignment = 1
-custom_minimum_size = Vector2(0, 34)
+custom_minimum_size = Vector2(0, 26)
 autowrap_mode = 3
 
 [node name="ConfirmScreen" type="CenterContainer" parent="SafeArea"]
@@ -330,6 +335,7 @@ theme_override_constants/separation = 14
 layout_mode = 2
 text = "Replace the depot?"
 theme_type_variation = &"Heading"
+theme_override_font_sizes/font_size = 38
 
 [node name="ConfirmMessage" type="Label" parent="SafeArea/ConfirmScreen/Panel/Padding/Content"]
 layout_mode = 2
@@ -340,12 +346,12 @@ autowrap_mode = 3
 [node name="CancelReplace" type="Button" parent="SafeArea/ConfirmScreen/Panel/Padding/Content"]
 unique_name_in_owner = true
 layout_mode = 2
-custom_minimum_size = Vector2(0, 70)
-text = "Keep Depot"
-theme_type_variation = &"PrimaryButton"
+custom_minimum_size = Vector2(0, 62)
+text = "Keep my depot"
+theme_type_variation = &"Primary"
 
 [node name="ReplaceDepot" type="Button" parent="SafeArea/ConfirmScreen/Panel/Padding/Content"]
 unique_name_in_owner = true
 layout_mode = 2
-custom_minimum_size = Vector2(0, 70)
-text = "Replace Depot"
+custom_minimum_size = Vector2(0, 62)
+text = "Replace depot"
