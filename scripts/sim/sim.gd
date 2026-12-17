@@ -927,7 +927,7 @@ func _compute_demand() -> void:
 	for contract: Dictionary in data.contracts:
 		var order: Order = orders[contract["id"]]
 		if order.active and contract.has("item"):
-			var missing: int = order_need(contract) - order.staged - order.loaded - order.loading - order.incoming
+			var missing := _order_stage_missing(contract)
 			if missing > 0:
 				_demand[contract["item"]] = _demand.get(contract["item"], 0) + missing
 
@@ -938,6 +938,17 @@ func order_need(contract: Dictionary) -> int:
 	if contract["type"] == "standing":
 		return int(contract["qty"])
 	return maxi(int(contract["qty"]) - order.progress, 0)
+
+
+## Units still to stage for an order. Standing orders refill the platform for
+## the next freight while the current one is aboard; special contracts carry
+## progress over, so their aboard and in-transit cargo still counts.
+func _order_stage_missing(contract: Dictionary) -> int:
+	var order: Order = orders[contract["id"]]
+	var assigned: int = order.staged + order.incoming
+	if contract["type"] != "standing":
+		assigned += order.loaded + order.loading
+	return maxi(order_need(contract) - assigned, 0)
 
 
 func available(item: String) -> int:
@@ -1925,7 +1936,7 @@ func _requests() -> Array:
 		if not contract.has("item"):
 			continue
 		if order.active:
-			var missing: int = mini(order_need(contract) - order.staged - order.loaded - order.loading - order.incoming, room)
+			var missing: int = mini(_order_stage_missing(contract), room)
 			var dispatch_bonus := 27.0 if order.id == priority_order else 0.0
 			if contract["type"] == "standing" and export_reserve.get(contract["item"], 0) > 0:
 				missing = mini(missing, _saleable_stock(contract["item"]))
@@ -1934,9 +1945,10 @@ func _requests() -> Array:
 				# An unfilled order on paper alone must never block ready goods.
 				list.append({"dst": ["stage", order.id], "pos": stage_pos(order.id), "item": contract["item"],
 					"qty": missing, "prio": (57.0 if soon else 50.0) + dispatch_bonus})
-			if train_phase == Train.LOADING and loading_room > 0 and order.staged - order.reserved > 0:
+			var load_remaining := maxi(order_need(contract) - order.loaded - order.loading, 0)
+			if train_phase == Train.LOADING and loading_room > 0 and order.staged - order.reserved > 0 and load_remaining > 0:
 				list.append({"dst": ["train", order.id], "pos": load_pos(order.id), "item": contract["item"],
-					"qty": mini(loading_room, order.staged - order.reserved), "prio": 90.0 + dispatch_bonus, "src": ["stage", order.id],
+					"qty": mini(mini(loading_room, order.staged - order.reserved), load_remaining), "prio": 90.0 + dispatch_bonus, "src": ["stage", order.id],
 					"src_pos": stage_pos(order.id), "hurry": true})
 		elif order.staged - order.reserved > 0 and store_room(contract["item"]) > 0:
 			# The order was switched off. Bring its goods back from the platform.
@@ -2622,7 +2634,7 @@ func save_state() -> Dictionary:
 			"locomotive_name", "locomotive_commissioned", "pending_trial", "trial_service", "regional_sites", "powered_batches",
 			"train_day", "bridge_stage", "chapter_done", "goal_index", "flags", "lots_built", "stock",
 			"targets", "next_id", "warehouse_id", "produced_total", "delivered_total", "made_ring", "used_ring",
-			"full_orders", "earned_total", "last_payout", "stat_slot", "stat_clock", "tree_growth", "tree_kind", "wear"]:
+			"full_orders", "earned_total", "last_payout", "stat_slot", "stat_clock", "_second", "tree_growth", "tree_kind", "wear"]:
 		var value: Variant = get(key)
 		state[key] = value.duplicate(true) if value is Array or value is Dictionary else value
 	state["rng"] = _rng.state

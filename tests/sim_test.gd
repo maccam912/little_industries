@@ -14,12 +14,52 @@ func _initialize() -> void:
 
 func _run() -> void:
 	_round_trip()
+	_freight_staging()
 	_workshop_rotation()
 	_workshop_record()
 	_chapter()
 	if _failures == 0:
 		print("Simulation checks passed: save round trip, workshop rotation and chapter balance.")
 	quit(1 if _failures else 0)
+
+
+func _freight_staging() -> void:
+	var sim := Sim.new()
+	sim.new_game(7)
+	for order: Sim.Order in sim.orders.values():
+		order.active = false
+	var logs: Sim.Order = sim.orders["s_logs"]
+	logs.active = true
+	sim.train_phase = Sim.Train.LOADING
+	sim.train_t = 0.0
+	# Cargo already aboard a standing order does not stop the next batch being staged
+	# into the remaining wagon space.
+	logs.loaded = 10
+	logs.staged = 0
+	var stage_qty := 0
+	for request in sim._requests():
+		if request["dst"] == ["stage", "s_logs"]:
+			stage_qty += int(request["qty"])
+	_expect(stage_qty == 10, "A loading standing order keeps staging its next freight (staged %d)." % stage_qty)
+	# But it does not put a second batch of the same contract aboard this train.
+	logs.staged = 10
+	for request in sim._requests():
+		_expect(request["dst"] != ["train", "s_logs"], "A standing order loads only its contract quantity per train.")
+	# Special contracts carry progress across trains, so cargo aboard counts toward
+	# the contract total and must not be staged again.
+	logs.active = false
+	logs.loaded = 0
+	logs.staged = 0
+	var special: Sim.Order = sim.orders["x_harvest"]
+	special.active = true
+	special.unlocked = true
+	special.loaded = int(sim.data.contract_index["x_harvest"]["qty"])
+	special.staged = 0
+	var special_stage := 0
+	for request in sim._requests():
+		if request["dst"] == ["stage", "x_harvest"]:
+			special_stage += int(request["qty"])
+	_expect(special_stage == 0, "A special contract does not restage cargo already aboard this train (%d)." % special_stage)
 
 
 func _workshop_rotation() -> void:
