@@ -965,11 +965,7 @@ func _sync_workers(delta: float) -> void:
 		if worker.job.get("kind", "") == "build":
 			role = "maker" if role == "hauler" else role
 		var pose := worker.anim
-		if not worker.walking and pose in ["walk", "carry"]:
-			pose = "idle"
-		var phase: float = _worker_phase[worker.id]
-		if pose != "push" or worker.walking:
-			phase += delta * speed * POSE_RATE.get(pose, 0.0)
+		var phase: float = _worker_phase[worker.id] + delta * speed * POSE_RATE.get(pose, 0.0)
 		_worker_phase[worker.id] = phase
 		var frames: int = 1 if pose == "idle" else (3 if pose == "work" else 4)
 		var heading := Iso.heading(worker.dir, view)
