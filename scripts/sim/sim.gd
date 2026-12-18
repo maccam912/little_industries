@@ -2369,6 +2369,29 @@ func cmd_prioritize_order(order_id: String) -> bool:
 	return true
 
 
+## Switch every unlocked standing order on or off, leaving other order types alone.
+func cmd_set_all_standing(active: bool) -> bool:
+	var found := false
+	var changed := false
+	for contract: Dictionary in data.contracts:
+		if contract["type"] != "standing":
+			continue
+		var order: Order = orders[contract["id"]]
+		if not order.unlocked or order.done:
+			continue
+		found = true
+		if order.active == active:
+			continue
+		order.fresh = false
+		order.active = active
+		if not active and priority_order == order.id:
+			priority_order = ""
+		changed = true
+	if changed:
+		_refresh_demand()
+	return found
+
+
 ## Switch a standing or freight order on or off, or begin a local build or project phase.
 func cmd_set_order(order_id: String, active: bool) -> bool:
 	var order: Order = orders.get(order_id)

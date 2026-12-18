@@ -137,6 +137,19 @@ func _dispatch(game: Control, sim: Sim, orientation: String) -> void:
 	sim._refresh_unlocks()
 	game.open_panel("orders")
 	_press(game._sheet_content, "Standing")
+	_press(game._sheet_content, "Disable all")
+	for contract: Dictionary in sim.data.contracts:
+		if contract["type"] == "standing":
+			_expect(not sim.orders[contract["id"]].active, "Disable all pauses every standing order.")
+	_press(game._sheet_content, "Enable all")
+	for contract: Dictionary in sim.data.contracts:
+		if contract["type"] != "standing":
+			continue
+		var order: Sim.Order = sim.orders[contract["id"]]
+		if order.unlocked and not order.done:
+			_expect(order.active, "Enable all resumes every unlocked standing order.")
+		else:
+			_expect(not order.active, "Enable all leaves locked or completed orders alone.")
 	_press(game._sheet_content, "Trace goods")
 	_press(game._sheet_content, "+10")
 	_press(game._sheet_content, "−1")

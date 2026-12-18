@@ -103,7 +103,20 @@ func build() -> void:
 				tabs.add_child(button)
 		add_child(tabs)
 	match _group:
-		"Standing": add_child(UI.label("Fill a whole order on one train for a 15% bonus.", "MutedLabel", 16, true))
+		"Standing":
+			add_child(UI.label("Fill a whole order on one train for a 15% bonus.", "MutedLabel", 16, true))
+			var bulk := HFlowContainer.new()
+			bulk.add_theme_constant_override("h_separation", 6)
+			bulk.add_theme_constant_override("v_separation", 4)
+			var enable := UI.button("Enable all", "PaperButton", "", UI.SMALL_TAP)
+			enable.tooltip_text = "Turn on every unlocked standing order"
+			enable.pressed.connect(_set_all_standing.bind(true))
+			bulk.add_child(enable)
+			var disable := UI.button("Disable all", "PaperButton", "", UI.SMALL_TAP)
+			disable.tooltip_text = "Pause every unlocked standing order"
+			disable.pressed.connect(_set_all_standing.bind(false))
+			bulk.add_child(disable)
+			add_child(bulk)
 		"Special": add_child(UI.label("Send a little at a time. The last load earns the reward.", "MutedLabel", 16, true))
 	# Keep the newest chapter within reach even in a valley with years of regular customers.
 	var slips: Array = groups.get(_group, [])
@@ -395,6 +408,11 @@ func _trace_button(item: String, label: String, icon: String) -> Button:
 func _visit_site(tile: Vector2) -> void:
 	game.close_panel()
 	game.world.look_at_tile(tile, 1.0)
+
+
+func _set_all_standing(active: bool) -> void:
+	game.command_feedback(sim.cmd_set_all_standing(active), "stamp")
+	refresh()
 
 
 func _toggle(id: String) -> void:
