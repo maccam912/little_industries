@@ -365,6 +365,7 @@ func _workshop_advice() -> void:
 	sim.cmd_set_paused(second.id, false)
 	_expect(Advisor.explain(sim, shop)["cause"].contains("no crew"), "An empty bench calls for a worker, not another mill.")
 	second.status = Sim.Status.OUTPUT_FULL
+	second.blocked_for = 20.0
 	second.recipe = "boards"
 	second.outbuf = {"firewood": 16}
 	sim.store().tier = 3
@@ -372,6 +373,8 @@ func _workshop_advice() -> void:
 	advice = Advisor.explain(sim, second)
 	_expect(advice.get("item") == "firewood" and not advice["action"].contains("upgrade"),
 		"Full-yard guidance names the actual pile and respects the warehouse's final tier.")
+	_expect(not Advisor.has_stalled(second), "A full output yard is logistics work, not a stalled alert.")
+	_expect(advice["tone"] == Advisor.Tone.NOTE, "Output-full guidance stays informational.")
 
 
 func _roster_names() -> void:

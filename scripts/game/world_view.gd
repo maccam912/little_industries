@@ -931,10 +931,6 @@ func _sync_bubble(facility: Sim.Facility, node: Node2D) -> void:
 	match facility.status:
 		Sim.Status.WAIT_INPUT:
 			item = facility.wait_item
-		Sim.Status.OUTPUT_FULL:
-			for key in facility.outbuf:
-				if facility.outbuf[key] > 0:
-					item = key
 		Sim.Status.NO_RESOURCE:
 			item = "logs"
 	bubble.setup(facility.status, item)

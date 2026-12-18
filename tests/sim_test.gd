@@ -17,6 +17,8 @@ func _run() -> void:
 	_freight_staging()
 	_workshop_rotation()
 	_workshop_record()
+	_logistics()
+	_blocked_operator_haul()
 	_chapter()
 	if _failures == 0:
 		print("Simulation checks passed: save round trip, workshop rotation and chapter balance.")
@@ -162,6 +164,72 @@ func _round_trip() -> void:
 	var broken := original.save_state()
 	broken["version"] = 99
 	_expect(not Sim.new().load_state(broken), "Saves from another version are refused.")
+
+
+func _logistics() -> void:
+	var sim := Sim.new()
+	sim.new_game(7)
+	for order: Sim.Order in sim.orders.values():
+		order.active = false
+	var mill := sim._add_facility("sawmill", Vector2i(31, 25), 0)
+	mill.built = true
+	mill.enabled = ["boards"]
+	mill.recipe = "boards"
+	mill.staff_target = 1
+	mill.inbuf["logs"] = 4
+	sim.stock["logs"] = 20
+	sim._compute_demand()
+	var target := sim._input_want(mill, "logs")
+	_expect(target >= 12, "Input buffers hold at least twelve batches.")
+	var replenishment := {}
+	for request in sim._requests():
+		if request["dst"] == ["in", mill.id] and request["item"] == "logs":
+			replenishment = request
+			break
+	_expect(replenishment.get("qty", 0) == target - 4,
+		"A hauler replenishes the enlarged buffer before the bench is empty.")
+	var full := sim._add_facility("sawmill", Vector2i(50, 20), 0)
+	full.built = true
+	full.outbuf = {"beams": sim.out_capacity(full)}
+	sim._requests_valid = false
+	var worker: Sim.Worker = sim.workers[0]
+	worker.home = 0
+	worker.pos = Vector2(40, 20)
+	var job := sim._find_job(worker, null)
+	_expect(job.get("dst") == ["in", mill.id],
+		"Input replenishment comes before clearing a full output yard.")
+	worker.pos = sim.access_pos(full)
+	job = sim._find_job(worker, null)
+	_expect(job.get("src") == ["out", full.id],
+		"A free hauler takes the closest available job first.")
+
+
+func _blocked_operator_haul() -> void:
+	var sim := Sim.new()
+	sim.new_game(7)
+	for order: Sim.Order in sim.orders.values():
+		order.active = false
+	var post := sim._add_facility("sawmill", Vector2i(20, 24), 0)
+	post.built = true
+	post.staff_target = 1
+	var mill := sim._add_facility("sawmill", Vector2i(31, 25), 0)
+	mill.built = true
+	mill.enabled = ["boards"]
+	mill.recipe = "boards"
+	mill.staff_target = 1
+	sim.stock["logs"] = 20
+	var worker: Sim.Worker = sim.workers[0]
+	worker.home = post.id
+	worker.at_post = true
+	worker.pos = sim.access_pos(post)
+	post.staff = [worker.id]
+	post.status = Sim.Status.OUTPUT_FULL
+	post.blocked_for = 2.0
+	worker.think = 0.0
+	sim._requests_valid = false
+	sim._tick_operator(worker, post)
+	_expect(worker.job.get("kind") == "haul" and worker.job.get("dst") == ["in", mill.id],
+		"A blocked operator temporarily hauls for another facility.")
 
 
 func _chapter() -> void:

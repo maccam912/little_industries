@@ -3,7 +3,7 @@ extends RefCounted
 ## The same words appear on the inspector, the production list and the status bubbles' cards.
 
 const Sim = preload("res://scripts/sim/sim.gd")
-const STALLS := [Sim.Status.WAIT_INPUT, Sim.Status.OUTPUT_FULL, Sim.Status.NO_STAFF, Sim.Status.NO_RESOURCE]
+const STALLS := [Sim.Status.WAIT_INPUT, Sim.Status.NO_STAFF, Sim.Status.NO_RESOURCE]
 
 enum Tone { GOOD, NOTE, WARN }
 enum Supplier { BUILDING, OFF, PAUSED, EMPTY, STAFFED }
@@ -138,7 +138,7 @@ static func explain(sim: Sim, facility: Sim.Facility) -> Dictionary:
 				action = "Take an order that uses this stock."
 				if sim.store().tier < sim.data.facilities[sim.store().type]["tiers"].size():
 					action += " You can also upgrade the warehouse."
-			return {"headline": "Output yard full", "cause": cause, "action": action, "item": pile, "tone": Tone.WARN}
+			return {"headline": "Output yard full", "cause": cause, "action": action, "item": pile, "tone": Tone.NOTE}
 		Sim.Status.WAIT_INPUT:
 			var item := facility.wait_item
 			var name := item_name(sim, item)
