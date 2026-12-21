@@ -69,6 +69,7 @@ func _exercise(viewport_size: Vector2i) -> void:
 	_press(game._sheet_content, "Release priority")
 	_expect(sim.priority_order == "", "The dispatcher can release wagon space.")
 	await _dispatch(game, sim, orientation)
+	await _customers(game, sim, orientation)
 	for chapter in range(2, 5):
 		sim.flags["chapter%d" % chapter] = true
 	sim.flags["engine"] = true
@@ -182,6 +183,36 @@ func _dispatch(game: Control, sim: Sim, orientation: String) -> void:
 	game.open_panel("valley")
 	_press(game._sheet_content, "Branch freight")
 	_expect(game.panel_name == "railway" and game._sheet_content._timetable.text.contains("0:10"), "The valley gives the branch's first departure time.")
+
+
+func _customers(game: Control, sim: Sim, orientation: String) -> void:
+	var order: Sim.Order = sim.orders["s_logs"]
+	game.open_panel("orders", order.id)
+	_expect(game._sheet_content._rows.any(func(row): return row["kind"] == "marks"), "A slip counts full freights toward better terms.")
+	order.marks = Sim.GROWTH_MARKS[0]
+	game._refresh_hud()
+	_expect(game._tab_badges["orders"].visible, "An offer raises the Orders badge.")
+	game._sheet_content.refresh()
+	await _check_sheet(game, orientation + "-offer")
+	_press(game._sheet_content, "15 logs a freight")
+	_expect(order.extra_qty == 5 and order.level == 1, "Choosing the bigger order grows the contract.")
+	sim.flags["g:cottage"] = true
+	sim.produced_total["crates"] = 20
+	var shop := sim._add_facility("workshop", Vector2i(31, 25), 0)
+	shop.built = true
+	shop.enabled = ["crates"]
+	var wire: Sim.Order = sim.orders["t_1"]
+	for night in 60:
+		if not wire.unlocked:
+			sim._receive_telegram()
+	game.open_panel("orders", wire.id)
+	_press(game._sheet_content, "Accept")
+	_expect(wire.active, "A telegram can be accepted from its slip.")
+	await _check_sheet(game, orientation + "-telegram")
+	_press(game._sheet_content, "Call it off")
+	_expect(not wire.unlocked, "An accepted telegram can still be called off.")
+	sim.cmd_demolish(shop.id)
+	sim._clear_telegrams()
 
 
 func _trace_cargo(game: Control, sim: Sim, orientation: String) -> void:

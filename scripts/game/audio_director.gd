@@ -289,6 +289,12 @@ func on_event(event: Dictionary) -> void:
 			play("bell", -2.0)
 		"contract_done":
 			play("coins")
+		"telegram_new":
+			play("bell", -4.0)
+		"customer_offer":
+			play("paper")
+		"telegram_filled":
+			play("bell", -2.0)
 		"order_new":
 			if world.sim.time > 1.0:
 				play("paper")

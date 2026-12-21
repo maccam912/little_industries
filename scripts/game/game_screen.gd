@@ -396,7 +396,25 @@ func _toast_event(event: Dictionary) -> void:
 				world.look_at_tile(WorldView.BRIDGE_CENTRE, 0.9)
 			if event["total"] > 0:
 				world.float_text(Vector2(28.0, 35.0), "+" + UI.money(event["total"]), UI.BRASS)
-				toast("Freight sales came to %s" % UI.money(event["total"]), "coin")
+				var full := 0
+				for line: Dictionary in event["lines"]:
+					full += int(line["full"])
+				var receipt := "%d full order%s aboard" % [full, "" if full == 1 else "s"] if full > 0 else "Freight sales"
+				if event.get("record", false) and sim.day > 3:
+					receipt = "Best freight yet · " + receipt.to_lower()
+				toast(receipt, "coin", "+" + UI.money(event["total"]))
+		"customer_offer":
+			toast("%s would like to talk terms" % sim.data.contract_index[event["id"]]["client"], "orders")
+		"customer_grown":
+			var contract: Dictionary = sim.data.contract_index[event["id"]]
+			toast("%s: %d %s at %s each" % [contract["client"], sim.order_qty(contract), Advisor.item_name(sim, contract["item"]), UI.money(sim.order_price(contract))], "check")
+		"telegram_new":
+			var contract: Dictionary = sim.data.contract_index[event["id"]]
+			toast("Telegram · " + contract["title"], "orders", "+" + UI.money(contract["reward"]))
+		"telegram_filled":
+			toast("%s is delighted. All aboard in time." % event["client"], "check", "+" + UI.money(event["reward"]))
+		"telegram_lapsed":
+			toast("%s has found the rest elsewhere" % event["client"], "clock")
 		"contract_done":
 			var contract: Dictionary = sim.data.contract_index[event["id"]]
 			var reward := int(event["reward"])
@@ -865,7 +883,9 @@ func _refresh_hud() -> void:
 		_goal_show.visible = goal.get("focus", "") != ""
 	var fresh := 0
 	for order: Sim.Order in sim.orders.values():
-		if order.fresh and order.unlocked and not order.done and sim.data.contract_index[order.id]["type"] != "research":
+		if order.done or not order.unlocked:
+			continue
+		if (order.fresh and sim.data.contract_index[order.id]["type"] != "research") or sim.growth_ready(order.id):
 			fresh += 1
 	_set_badge("orders", str(fresh) if fresh > 0 else "")
 	var stalled := 0

@@ -102,9 +102,10 @@ For instance, building your first electric motor might initially be a difficult,
 
 ## 7. Contracts and quests
 
-There are three simultaneous kinds of objectives.
+There are four simultaneous kinds of objectives.
 
-- **Standing orders** provide recurring income. Supply 20 crates and 40 boards per freight departure. The order automatically renews.
+- **Standing orders** provide recurring income. Supply 20 crates and 40 boards per freight departure. The order automatically renews. Customers who keep getting full freights offer better terms, and the player chooses between a bigger order and a better price. A bigger order needs more benches and wagon space. A better price rewards a full train.
+- **Telegrams** ask for a batch of something the valley already makes, within two or three freights. Finishing in time earns a premium. Declining or running late costs nothing, so they are a temptation and never a punishment.
 - **Special orders** are optional. The local school needs 30 desks, 60 chairs and 10 bookshelves. The order pays a premium and unlocks additional furniture recipes.
 - **Regional projects** are major milestones. The hydroelectric dam unlocks regional electricity, powered equipment and electrical manufacturing.
 
@@ -116,6 +117,8 @@ There are three simultaneous kinds of objectives.
 | Turbines | 1 / 4 |
 
 Standing orders keep your existing manufacturing facilities relevant. Special orders encourage occasional changes in production. Regional projects provide ambitious long-term goals.
+
+Projects should wait on production, not on the bank balance. A project the player can't yet supply gives them something to build. One they can't yet afford only gives them something to wait for. Price projects so that saving up overlaps with work already under way, and size quantities so that no single ingredient holds a project up long after the rest has arrived. Building sites get scarce materials ahead of hungry workbenches.
 
 There should always be something achievable in the next five minutes, something achievable in the next hour and something you're working toward over several sessions.
 
@@ -147,7 +150,9 @@ Include a global production dashboard where you can sort every product by shorta
 | Research | Invest money in new equipment or immediate capacity |
 | Inventory targets | Balance stockpiling against working capital |
 | Recycling | Recover materials from industrial scrap |
-| Freight capacity | Add another wagon or upgrade the locomotive |
+| Freight capacity | Add another wagon, up to seven, or give the space to the goods worth most |
+| Customer terms | Take a bigger order or a better price |
+| Yard layout | Crews walk up to 30% faster on well-trodden lanes |
 | Quality | Manufacture ordinary or premium goods |
 | Automation | Free workers from repetitive tasks |
 
@@ -160,7 +165,7 @@ Avoid machine breakdowns, employee micromanagement, mandatory resets, punitive d
 | Raw resources | 15–20 |
 | Facility types | 25–35 |
 | Goods, including raw materials | 60–75 |
-| Campaign length | About 15 hours of first-play time with fast-forward available |
+| Campaign length | About six and a half to eight hours of valley time for the scripted player, longer for a first play |
 
 These are design targets and still need playtesting. Adding items and recipes should be largely data-driven. An advanced product such as an industrial pump can draw on different parts of the production network, and generated contracts can exercise that network. Complex products consume simpler ones, keeping the earlier lines useful.
 

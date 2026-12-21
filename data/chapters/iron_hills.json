@@ -634,10 +634,10 @@
 			"client": "Hills Mining Company",
 			"blurb": "Build a bunkhouse and a tool store beside the far-bank siding survey.",
 			"needs": {
-				"frames": 16,
-				"bricks": 90,
-				"tools": 18,
-				"blocks": 50
+				"frames": 8,
+				"bricks": 45,
+				"tools": 8,
+				"blocks": 24
 			},
 			"labor": 100,
 			"reward": 2000,
@@ -661,10 +661,10 @@
 			"client": "Valley Railway",
 			"blurb": "Shore the cutting with squared timbers. Fit the first lengths of locally rolled rail.",
 			"needs": {
-				"beams": 100,
-				"blocks": 100,
-				"rails": 64,
-				"tools": 28
+				"beams": 60,
+				"blocks": 60,
+				"rails": 36,
+				"tools": 18
 			},
 			"labor": 125,
 			"reward": 3000,
@@ -680,7 +680,7 @@
 				56.5,
 				35.4
 			],
-			"cost": 650
+			"cost": 900
 		},
 		{
 			"id": "p_siding",
@@ -690,10 +690,10 @@
 			"client": "Valley Railway",
 			"blurb": "Spike down the main siding and bolt the new rails together.",
 			"needs": {
-				"sleepers": 360,
-				"rails": 225,
-				"fishplates": 144,
-				"fasteners": 440
+				"sleepers": 200,
+				"rails": 120,
+				"fishplates": 80,
+				"fasteners": 240
 			},
 			"labor": 180,
 			"reward": 4200,
@@ -706,7 +706,7 @@
 				56.5,
 				35.4
 			],
-			"cost": 1100
+			"cost": 2400
 		},
 		{
 			"id": "p_ore_train",
@@ -716,10 +716,10 @@
 			"client": "Hills Mining Company",
 			"blurb": "Fit out twenty gondolas with four cast wheels apiece. The ore train brings actual loads back to Riverbend.",
 			"needs": {
-				"wheels": 80,
-				"axles": 40,
-				"plates": 135,
-				"beams": 80
+				"wheels": 44,
+				"axles": 22,
+				"plates": 70,
+				"beams": 48
 			},
 			"labor": 180,
 			"reward": 4000,
@@ -736,7 +736,7 @@
 				56.5,
 				35.4
 			],
-			"cost": 1400
+			"cost": 4500
 		},
 		{
 			"id": "r_rail_profile",
@@ -823,13 +823,13 @@
 			"title": "Switches for the junction",
 			"client": "Valley Railway",
 			"item": "fishplates",
-			"qty": 56,
+			"qty": 36,
 			"requires": [
 				"cutting"
 			],
 			"blurb": "The junction crew needs spare joint plates.",
 			"delivery": "train",
-			"reward": 2350
+			"reward": 1600
 		},
 		{
 			"id": "x_mason",
@@ -837,13 +837,13 @@
 			"title": "Bricks for the roundhouse",
 			"client": "Valley Railway",
 			"item": "bricks",
-			"qty": 90,
+			"qty": 60,
 			"requires": [
 				"camp_hills"
 			],
 			"blurb": "A new roundhouse is taking shape down the line.",
 			"delivery": "train",
-			"reward": 1950
+			"reward": 1300
 		},
 		{
 			"id": "x_proving_rails",
@@ -852,8 +852,8 @@
 			"title": "Rail for the proving ground",
 			"client": "Valley Railway",
 			"item": "rails",
-			"qty": 70,
-			"reward": 5200,
+			"qty": 30,
+			"reward": 2600,
 			"requires": [
 				"rail_profile"
 			],
@@ -889,13 +889,49 @@
 			"title": "Signals for the cutting",
 			"client": "Valley Railway",
 			"item": "frames",
-			"qty": 24,
-			"reward": 2400,
+			"qty": 14,
+			"reward": 1600,
 			"requires": [
 				"cutting"
 			],
 			"grants": [],
 			"blurb": "Guard huts and lineside stores are needed at every crossing."
+		},
+		{
+			"id": "s_bricks",
+			"type": "standing",
+			"title": "Bricks for the harbour town",
+			"client": "Kell Harbour Council",
+			"item": "bricks",
+			"qty": 20,
+			"price": 17,
+			"requires": [
+				"g:kiln"
+			]
+		},
+		{
+			"id": "s_tools",
+			"type": "standing",
+			"title": "Tools for the ironmonger",
+			"client": "Fenwick Guild of Smiths",
+			"item": "tools",
+			"qty": 6,
+			"price": 58,
+			"requires": [
+				"g:forge"
+			]
+		},
+		{
+			"id": "s_rails",
+			"type": "standing",
+			"title": "Rails for the coast line",
+			"client": "Valley Railway",
+			"item": "rails",
+			"qty": 10,
+			"price": 62,
+			"requires": [
+				"c:x_proving_rails"
+			]
 		}
 	],
 	"goals": [

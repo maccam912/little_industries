@@ -12,7 +12,7 @@ Play five chapters in the same valley. A depot saved in The Timber Settlement co
 | The Electric Valley | Build the powerhouse and distribution grid. Fit motors from your own electrical works to the workshops that need them. |
 | The Locomotive Works | Win a mail or mineral charter, assemble a steam locomotive and ride its acceptance run. Name it and commission it for daily freight. |
 
-The first-play pacing target is about fifteen hours. The game records foreground play and accelerated valley time separately. For a depot started before foreground tracking, recorded play time starts with the update.
+The scripted player finishes the campaign in about six and a half to eight hours of valley time. A first play takes longer, and fast-forward shortens it. The game records foreground play and accelerated valley time separately. For a depot started before foreground tracking, recorded play time starts with the update.
 
 Every worker in the valley is simulated and drawn doing their actual job: felling trees, carrying loads, pushing carts, sawing and building. The game plays in portrait or landscape.
 
@@ -24,6 +24,10 @@ Every worker in the valley is simulated and drawn doing their actual job: fellin
 - **Production** can show just the shops that are held up, paused, short of workers or under construction. **Stock** helps you find shortages, full stores and freight reserves.
 - Tap the crew at the top to hire someone or follow a worker on their rounds. Drag the map to stop following.
 - Open **Orders** to see what will go on the next train. You can pause a special delivery and pick up where you left off.
+- Fill a standing order in full often enough and the customer offers better terms: a bigger order or a better price. Pick whichever suits your benches and wagons.
+- Telegrams start arriving once Riverbend has its first cottage. Each asks for a batch within two or three freights and pays a premium when the last of it leaves in time. Turning one down or running late costs nothing.
+- The freight can grow to seven wagons. When orders outgrow the train, choose who gets the space.
+- Crews walk faster on well-trodden ground, so the routes you use most become proper lanes.
 - Tap a component on a project slip to trace it through its recipes, suppliers and current hauls. Set a freight reserve to hold material back for local work, or give a customer first call on the next train.
 - Open **Valley** for engineering plans and branch freight. A drawing office builds one prototype at a time. Return trains bring ore or orchard produce back to the depot and can take empty crates out to the far bank.
 - Drag to move, pinch or scroll to zoom. The turn buttons, or **Q** and **E**, rotate the view a quarter turn.
@@ -50,7 +54,7 @@ tools/check.sh
 godot --path .
 ```
 
-The check script imports resources and tests save continuity, bridge balance, regional freight, motors, engine commissioning and the campaign catalogue. It drives the game scenes through placement, research, order tracing, freight priority, both phone layouts, saving and continuing. Set `GODOT_BIN` if your 4.7.2 executable has a different name or path.
+The check script imports resources and tests save continuity, bridge balance, regional freight, motors, engine commissioning, growing customers, telegrams, older saves and the campaign catalogue. It drives the game scenes through placement, research, order tracing, freight priority, both phone layouts, saving and continuing. Set `GODOT_BIN` if your 4.7.2 executable has a different name or path.
 
 Other tools:
 
@@ -58,6 +62,7 @@ Other tools:
 | --- | --- |
 | `godot --headless --path . --script res://tests/balance.gd -- 80` | Play the chapter with the scripted player and print a timeline |
 | `godot --headless --path . --script res://tests/campaign_playthrough.gd -- 3000 - /tmp/valley-playtest expand` | Play from a new depot to the first locomotive, writing resumable chapter saves. Replace `-` with a depot file to start from an existing save. |
+| `godot --headless --path . --script res://tests/pacing.gd -- 900 - seed=7 save=/tmp/valley-pacing` | Profile the campaign: what each project waited for, quiet spells, freight fill and crew time. `save=` keeps a depot at the start of each chapter. |
 | `godot --path . --resolution 540x960 --script res://tests/ui_shot.gd -- shot.png 12 orders` | Screenshot the game after 12 minutes with a panel open |
 | `tools/bake_art.sh` | Render the sprites in Blender and pack the atlases |
 | `tools/make_icons.py` | Write the interface icons |

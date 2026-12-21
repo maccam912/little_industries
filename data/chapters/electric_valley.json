@@ -581,10 +581,10 @@
 			"client": "Riverbend Water Board",
 			"blurb": "Anchor the weir in stone and concrete and install the stop gates.",
 			"needs": {
-				"blocks": 180,
-				"concrete": 350,
-				"steel_beams": 84,
-				"plates": 90
+				"blocks": 90,
+				"concrete": 160,
+				"steel_beams": 40,
+				"plates": 48
 			},
 			"labor": 165,
 			"reward": 6000,
@@ -597,7 +597,7 @@
 				43.5,
 				43.5
 			],
-			"cost": 18000
+			"cost": 14000
 		},
 		{
 			"id": "p_powerhouse",
@@ -607,11 +607,11 @@
 			"client": "Riverbend Water Board",
 			"blurb": "Hoist the turbine runners into place and connect the generator windings. First current can supply two motor drives.",
 			"needs": {
-				"turbines": 18,
-				"coils": 110,
-				"pumps": 30,
-				"steel_beams": 115,
-				"glass": 140
+				"turbines": 8,
+				"coils": 36,
+				"pumps": 12,
+				"steel_beams": 50,
+				"glass": 80
 			},
 			"labor": 195,
 			"reward": 6800,
@@ -626,7 +626,7 @@
 				43.5,
 				43.5
 			],
-			"cost": 52000
+			"cost": 20000
 		},
 		{
 			"id": "p_lighting",
@@ -636,10 +636,10 @@
 			"client": "Riverbend Council",
 			"blurb": "Fit the lamps along Riverbend’s street and string insulated copper to its homes.",
 			"needs": {
-				"lamps": 175,
-				"wire": 420,
-				"insulators": 190,
-				"beams": 140
+				"lamps": 72,
+				"wire": 80,
+				"insulators": 72,
+				"beams": 70
 			},
 			"labor": 150,
 			"reward": 6200,
@@ -654,7 +654,7 @@
 				43.5,
 				43.5
 			],
-			"cost": 58000
+			"cost": 20000
 		},
 		{
 			"id": "p_substation",
@@ -664,10 +664,10 @@
 			"client": "Valley Power Company",
 			"blurb": "Wire the switchgear and commission a bank of industrial motors. The substation adds four workshop connections.",
 			"needs": {
-				"motors": 72,
-				"wire": 400,
-				"coils": 125,
-				"concrete": 190
+				"motors": 16,
+				"wire": 60,
+				"coils": 24,
+				"concrete": 110
 			},
 			"labor": 180,
 			"reward": 7200,
@@ -682,7 +682,7 @@
 				43.5,
 				43.5
 			],
-			"cost": 75000
+			"cost": 22000
 		},
 		{
 			"id": "p_grid",
@@ -692,10 +692,10 @@
 			"client": "Valley Power Company",
 			"blurb": "Tie the town and the works together and add the second turbine bank. Eight workshops can now run electric drives.",
 			"needs": {
-				"turbines": 25,
-				"motors": 60,
-				"steel_beams": 158,
-				"insulators": 220
+				"turbines": 10,
+				"motors": 24,
+				"steel_beams": 60,
+				"insulators": 100
 			},
 			"labor": 200,
 			"reward": 8000,
@@ -714,7 +714,7 @@
 				43.5,
 				43.5
 			],
-			"cost": 120000
+			"cost": 42000
 		},
 		{
 			"id": "r_flux",
@@ -730,7 +730,7 @@
 				"steel": 8
 			},
 			"labor": 90,
-			"cost": 12000,
+			"cost": 8000,
 			"requires": [
 				"chapter3",
 				"forge_dies"
@@ -753,7 +753,7 @@
 				"wire": 18
 			},
 			"labor": 85,
-			"cost": 26000,
+			"cost": 14000,
 			"requires": [
 				"first_current"
 			],
@@ -780,13 +780,13 @@
 			"title": "Windows for the schoolhouse",
 			"client": "Riverbend School",
 			"item": "glass",
-			"qty": 110,
+			"qty": 80,
 			"requires": [
 				"chapter3"
 			],
 			"blurb": "New south-facing schoolrooms look out on the market.",
 			"delivery": "train",
-			"reward": 6750
+			"reward": 5200
 		},
 		{
 			"id": "x_pumps",
@@ -794,13 +794,13 @@
 			"title": "Pumps for the lowland works",
 			"client": "Lowland Mill Co.",
 			"item": "pumps",
-			"qty": 25,
+			"qty": 18,
 			"requires": [
 				"first_current"
 			],
 			"blurb": "The mill needs reliable pressure for its new machinery.",
 			"delivery": "train",
-			"reward": 9250
+			"reward": 7000
 		},
 		{
 			"id": "x_station_controls",
@@ -809,8 +809,8 @@
 			"title": "A lighting system for the junction",
 			"client": "Valley Railway",
 			"item": "lamps",
-			"qty": 100,
-			"reward": 7600,
+			"qty": 70,
+			"reward": 6000,
 			"requires": [
 				"lighting"
 			],
@@ -824,13 +824,61 @@
 			"title": "Concrete for the headworks",
 			"client": "Riverbend Water Board",
 			"item": "concrete",
-			"qty": 112,
-			"reward": 11500,
+			"qty": 80,
+			"reward": 8200,
 			"requires": [
 				"chapter3"
 			],
 			"grants": [],
 			"blurb": "The water board will buy the first trainloads of concrete for its intake channel. The payment helps hire the weir crew."
+		},
+		{
+			"id": "s_glass",
+			"type": "standing",
+			"title": "Glass for the shopfronts",
+			"client": "Fenwick Corporation",
+			"item": "glass",
+			"qty": 24,
+			"price": 25,
+			"requires": [
+				"c:x_glass"
+			]
+		},
+		{
+			"id": "s_concrete",
+			"type": "standing",
+			"title": "Concrete for the breakwater",
+			"client": "Kell Harbour Council",
+			"item": "concrete",
+			"qty": 30,
+			"price": 30,
+			"requires": [
+				"c:x_headworks"
+			]
+		},
+		{
+			"id": "s_lamps",
+			"type": "standing",
+			"title": "Lamps for the city streets",
+			"client": "Kell Tramways",
+			"item": "lamps",
+			"qty": 12,
+			"price": 62,
+			"requires": [
+				"lighting"
+			]
+		},
+		{
+			"id": "s_motors",
+			"type": "standing",
+			"title": "Motors for the tramways",
+			"client": "Kell Tramways",
+			"item": "motors",
+			"qty": 8,
+			"price": 175,
+			"requires": [
+				"substation"
+			]
 		}
 	],
 	"goals": [

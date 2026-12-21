@@ -2,6 +2,7 @@ extends RefCounted
 ## Loads the data-driven catalogue: items, recipes, facilities, contracts and goals.
 
 const DIRECTORY := "res://data/"
+const TELEGRAM_SLOTS := 4
 const REGIONS := ["iron_hills", "agricultural_plains", "electric_valley", "locomotive_works"]
 
 var items := {}
@@ -10,6 +11,8 @@ var facilities := {}
 var contracts := []
 var contract_index := {}
 var goals := []
+## Wires that can arrive once the valley makes the goods, and the slots that hold them.
+var telegrams := []
 var item_order := []
 var chapters := [{
 	"number": 1, "title": "The Timber Settlement", "blurb": "Supply Riverbend and build the railway bridge.",
@@ -27,6 +30,9 @@ func _init() -> void:
 	goals = _read("goals.json")
 	for slug in REGIONS:
 		_load_region(_read("chapters/%s.json" % slug))
+	telegrams = _read("telegrams.json")
+	for number in TELEGRAM_SLOTS:
+		contracts.append({"id": "t_%d" % (number + 1), "type": "telegram", "requires": ["telegram"]})
 	item_order = items.keys()
 	for contract in contracts:
 		contract_index[contract["id"]] = contract

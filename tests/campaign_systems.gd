@@ -28,8 +28,13 @@ func _initialize() -> void:
 	_charters()
 	_acceptance_run()
 	_motors_and_engine()
+	_growing_customers()
+	_telegrams()
+	_worn_lanes()
+	_building_supplies()
+	_older_depot()
 	if failures == 0:
-		print("Campaign checks passed: catalogue, sprites, freight, motor retrofits and engine commissioning.")
+		print("Campaign checks passed: catalogue, sprites, freight, motor retrofits, engine commissioning, growing customers, telegrams and older depots.")
 	quit(1 if failures else 0)
 
 
@@ -560,3 +565,147 @@ func _first_motor_delivery() -> void:
 	sim.workers[0].pos = sim.access_pos(works)
 	var job := sim._find_job(sim.workers[0], null)
 	_expect(job.get("dst") == ["site", mill.site], "The retrofit gets the first unbooked motor before a nearby bulk substation order.")
+
+
+func _growing_customers() -> void:
+	var sim := _busy_platform()
+	var contract: Dictionary = sim.data.contract_index["s_boards"]
+	var order: Sim.Order = sim.orders["s_boards"]
+	var base := sim.order_qty(contract)
+	_expect(not sim.cmd_grow_order(order.id, "volume"), "A customer has to see full freights before offering more.")
+	for freight in Sim.GROWTH_MARKS[0]:
+		order.loaded = base - 1
+		sim._depart()
+		_expect(order.marks == freight, "A short load earns no mark.")
+		order.loaded = base
+		sim._depart()
+	_expect(sim.growth_ready(order.id), "Full freights bring the customer to the table.")
+	_expect(sim.events.filter(func(event): return event["type"] == "customer_offer").size() == 1, "The offer is announced once.")
+	var offer := sim.growth_terms(order.id)
+	_expect(not sim.cmd_grow_order(order.id, "both") and sim.cmd_grow_order(order.id, "volume"), "The player picks one improvement.")
+	_expect(sim.order_need(contract) == base + offer["qty"] and sim.order_price(contract) == int(contract["price"]),
+		"A bigger order keeps its price and asks for more on the next freight.")
+	order.loaded = base
+	sim._depart()
+	_expect(not sim.last_payout["lines"][0]["full"] and sim.last_payout["total"] == base * int(contract["price"]),
+		"The old quantity no longer earns the full-order bonus.")
+	order.marks = Sim.GROWTH_MARKS[1]
+	_expect(sim.cmd_grow_order(order.id, "rate") and sim.order_price(contract) == int(contract["price"]) + offer["price"], "The next offer can raise the rate.")
+	var restored := Sim.new()
+	_expect(restored.load_state(sim.save_state()) and restored.order_qty(restored.data.contract_index["s_boards"]) == base + offer["qty"]
+			and restored.order_price(restored.data.contract_index["s_boards"]) == sim.order_price(contract), "Agreed terms survive a reload.")
+	order.level = Sim.GROWTH_MARKS.size()
+	order.marks = 99
+	_expect(not sim.growth_ready(order.id), "A customer stops growing at the top of the ladder.")
+
+
+## Wait out the odds of a wire arriving on any one night.
+func _wire(sim: Sim) -> Sim.Order:
+	for night in 60:
+		sim._receive_telegram()
+		for contract: Dictionary in sim.data.contracts:
+			if contract["type"] == "telegram" and sim.orders[contract["id"]].unlocked:
+				return sim.orders[contract["id"]]
+	return null
+
+
+func _telegrams() -> void:
+	var sim := _busy_platform()
+	var mill := sim._add_facility("sawmill", Vector2i(21, 26), 0)
+	mill.built = true
+	mill.enabled = ["boards"]
+	_expect(_wire(sim) == null, "The wire stays quiet until Riverbend is established.")
+	sim.flags["g:cottage"] = true
+	_expect(_wire(sim) == null, "Nobody asks for goods the valley has never made.")
+	sim.produced_total["boards"] = 50
+	var order := _wire(sim)
+	_expect(order != null, "A telegram arrives for something in production.")
+	if order == null:
+		return
+	var contract: Dictionary = sim.data.contract_index[order.id]
+	var qty := int(contract["qty"])
+	_expect(contract["item"] == "boards" and qty > 0 and qty <= sim.daily_capacity("boards") * order.freights,
+		"The request is within reach of the benches that make it.")
+	_expect(_wire(sim) == order and sim.orders["t_2"].terms.is_empty(), "The first chapter handles one telegram at a time.")
+	_expect(sim.cmd_set_order(order.id, true), "The player can accept it.")
+	order.freights = 2
+	order.loaded = qty - 1
+	order.staged = 1
+	sim._depart()
+	_expect(order.unlocked and order.freights == 1 and sim.last_payout["total"] == (qty - 1) * int(contract["price"]), "Part of a telegram is paid for as it ships.")
+	var restored := Sim.new()
+	_expect(restored.load_state(sim.save_state()), "A depot saves with a telegram half filled.")
+	contract = restored.data.contract_index[order.id]
+	_expect(int(contract["qty"]) == qty and restored.orders[order.id].progress == qty - 1, "The telegram's own terms are restored.")
+	restored.orders[order.id].staged = 0
+	restored.orders[order.id].loaded = 1
+	restored._depart()
+	_expect(restored.telegrams_filled == 1 and restored.last_payout["total"] == int(contract["price"]) + int(contract["reward"]), "The last crate in time earns the premium.")
+	# The same wire left unfinished on the original depot.
+	var money := sim.money
+	sim._depart()
+	_expect(not order.unlocked and sim.money == money, "A lapsed telegram costs nothing.")
+	sim._clear_telegrams()
+	_expect(not order.terms.is_empty(), "Its slot waits for the goods left on the platform.")
+	var back := false
+	for request in sim._requests():
+		back = back or (request.get("src") == ["stage", order.id] and request["dst"] == ["store", 0])
+	_expect(back, "Haulers bring the leftovers home.")
+	order.staged = 0
+	sim._clear_telegrams()
+	_expect(order.terms.is_empty() and not sim.data.contract_index[order.id].has("item"), "Then the slot is free for the next wire.")
+	order = _wire(sim)
+	_expect(order != null and sim.cmd_decline_telegram(order.id) and not order.unlocked, "A telegram can be turned down.")
+	for wire: Dictionary in sim.data.telegrams:
+		_expect(sim.data.items.has(wire["item"]) and not String(wire["text"]).is_empty(), "Telegram “%s” asks for a real product." % wire["title"])
+
+
+func _worn_lanes() -> void:
+	var times := []
+	for worn in [0.0, 1.0]:
+		var sim := Sim.new()
+		sim.new_game()
+		sim.wear.fill(worn)
+		sim._index_lanes()
+		var walker: Sim.Worker = sim.workers[0]
+		walker.pos = Vector2(34.5, 33.5)
+		sim._go(walker, Vector2(40.5, 33.5))
+		var ticks := 0
+		while walker.path_i < walker.path.size() and ticks < 600:
+			sim._advance(walker)
+			ticks += 1
+		times.append(ticks)
+	_expect(times[1] < times[0] * 0.85, "A trodden lane is quicker than open grass (%d against %d ticks)." % [times[1], times[0]])
+
+
+func _building_supplies() -> void:
+	var sim := Sim.new()
+	sim.new_game()
+	var shop := sim._add_facility("workshop", Vector2i(31, 25), 0)
+	shop.built = true
+	shop.enabled = ["crates"]
+	shop.recipe = "crates"
+	shop.staff_target = 1
+	sim.stock["boards"] = 4
+	var yard := sim._add_site("build", Vector2(38, 38), {"boards": 10}, 10.0)
+	sim.workers[0].pos = sim.access_pos(sim.store()) + Vector2(0, 6)
+	_expect(sim._find_job(sim.workers[0], null).get("dst") == ["site", yard.id],
+		"A new building gets the last boards ahead of an empty workbench.")
+
+
+## Depots saved before customers could grow have neither marks nor telegram slots.
+func _older_depot() -> void:
+	var sim := _busy_platform()
+	var state := sim.save_state()
+	for field in ["telegrams_filled", "best_freight"]:
+		state.erase(field)
+	state["orders"] = state["orders"].filter(func(order): return not String(order["id"]).begins_with("t_"))
+	for order in state["orders"]:
+		for field in ["marks", "level", "extra_qty", "extra_price", "terms", "freights"]:
+			order.erase(field)
+	var restored := Sim.new()
+	_expect(restored.load_state(state), "An older depot still loads.")
+	_expect(restored.order_qty(restored.data.contract_index["s_logs"]) == 10 and restored.orders["t_1"].terms.is_empty(), "Its customers start on their original terms.")
+	for tick in 1200:
+		restored.tick()
+	_expect(restored.time > 100.0, "The older depot keeps running.")

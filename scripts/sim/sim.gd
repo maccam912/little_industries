@@ -27,7 +27,9 @@ const TRAIN_APPROACH := 12.0
 const TRAIN_DWELL := 58.0
 const TRAIN_LEAVE := 14.0
 const WAGON_CAPACITY := 40
-const MAX_WAGONS := 5
+const MAX_WAGONS := 7
+## Prices of the third wagon onward. The last ones are works of their own.
+const WAGON_COSTS := [350, 600, 1400, 5000, 14000]
 const START_MONEY := 450
 const START_WORKERS := 6
 const START_HOUSING := 9
@@ -36,6 +38,15 @@ const TREE_REGROW := 300.0
 const STAT_SLOT := 10.0
 const STAT_SLOTS := 12
 const FULL_ORDER_BONUS := 1.15
+## Full freights a customer wants to see before offering better terms, one entry per offer.
+const GROWTH_MARKS := [3, 6, 10, 15]
+const GROWTH_QTY := 0.5
+const GROWTH_PRICE := 0.15
+## A firm, trodden lane is this much quicker to walk than rough grass.
+const LANE_SPEED := 0.3
+const LANE_STEPS := 4
+const TELEGRAM_CHANCE := 0.7
+const TELEGRAM_BONUS := 0.7
 
 enum Status { BUILDING, WORKING, WAIT_INPUT, OUTPUT_FULL, NO_STAFF, TARGET_MET, NO_RESOURCE, PAUSED, UPGRADING, STAFF_AWAY }
 enum Train { AWAY, ARRIVING, LOADING, LEAVING }
@@ -127,6 +138,14 @@ class Order:
 	var filled := 0
 	var site := 0
 	var fresh := false
+	## Full freights since the customer last improved the terms, and how often they have.
+	var marks := 0
+	var level := 0
+	var extra_qty := 0
+	var extra_price := 0
+	## A telegram's own contract fields, and the freights left to answer it.
+	var terms := {}
+	var freights := 0
 
 
 var data: GameData
@@ -190,6 +209,8 @@ var delivered_total := {}
 var made_ring := {}
 var used_ring := {}
 var full_orders := 0
+var telegrams_filled := 0
+var best_freight := 0
 var earned_total := 0
 var last_payout := {}
 var stat_slot := 0
@@ -272,6 +293,19 @@ func _load_world() -> void:
 			var kind := terrain[y * W + x]
 			if kind == WorldGen.WATER or kind == WorldGen.ROCK:
 				_astar.set_point_solid(Vector2i(x, y), true)
+	_index_lanes()
+
+
+## Walkers prefer lanes that earlier trips have worn in. The weight follows from the wear
+## alone, so a loaded depot routes its crew exactly as before.
+func _index_lanes() -> void:
+	for y in H:
+		for x in W:
+			_astar.set_point_weight_scale(Vector2i(x, y), _lane_weight(wear[y * W + x]))
+
+
+static func _lane_weight(worn: float) -> float:
+	return 1.0 + LANE_SPEED * (1.0 - floorf(worn * LANE_STEPS) / LANE_STEPS)
 
 
 func _block_static() -> void:
@@ -711,6 +745,8 @@ func _tick_day() -> void:
 		day_time -= DAY_LENGTH
 		day += 1
 		branch_leg = 0
+		_clear_telegrams()
+		_receive_telegram()
 		events.append({"type": "day", "day": day})
 	if flags.has("siding"):
 		_tick_branch()
@@ -785,6 +821,7 @@ func train_load() -> int:
 func _depart() -> void:
 	var total := 0
 	var lines := []
+	var filled := []
 	for contract: Dictionary in data.contracts:
 		var order: Order = orders[contract["id"]]
 		if order.loaded <= 0:
@@ -794,12 +831,23 @@ func _depart() -> void:
 		var full := false
 		delivered_total[item] = delivered_total.get(item, 0) + order.loaded
 		if contract["type"] == "standing":
-			pay = order.loaded * int(contract["price"])
-			full = order.loaded >= int(contract["qty"])
+			pay = order.loaded * order_price(contract)
+			full = order.loaded >= order_qty(contract)
 			if full:
 				pay = roundi(pay * FULL_ORDER_BONUS)
 				order.filled += 1
 				full_orders += 1
+				var offered := growth_ready(order.id)
+				order.marks += 1
+				if not offered and growth_ready(order.id):
+					events.append({"type": "customer_offer", "id": order.id})
+		elif contract["type"] == "telegram":
+			pay = order.loaded * int(contract["price"])
+			order.progress += order.loaded
+			full = order.progress >= int(contract["qty"])
+			if full:
+				pay += int(contract["reward"])
+				filled.append(contract)
 		else:
 			order.progress += order.loaded
 			full = order.progress >= int(contract["qty"])
@@ -810,11 +858,176 @@ func _depart() -> void:
 			_complete_contract(contract)
 	money += total
 	earned_total += total
-	last_payout = {"day": day, "total": total, "lines": lines}
+	var record := total > best_freight
+	best_freight = maxi(best_freight, total)
+	last_payout = {"day": day, "total": total, "lines": lines, "record": record}
 	freight_eastbound = chapter_done
 	train_phase = Train.LEAVING
 	train_t = 0.0
-	events.append({"type": "train_left", "total": total, "lines": lines})
+	events.append({"type": "train_left", "total": total, "lines": lines, "record": record})
+	for contract: Dictionary in filled:
+		telegrams_filled += 1
+		events.append({"type": "telegram_filled", "id": contract["id"], "client": contract["client"], "reward": contract["reward"]})
+		_close_telegram(orders[contract["id"]])
+	_age_telegrams()
+
+
+# --- Customers -----------------------------------------------------------------------------
+
+## Whether a regular customer is waiting to hear how their order should grow.
+func growth_ready(order_id: String) -> bool:
+	var order: Order = orders[order_id]
+	return (data.contract_index[order_id]["type"] == "standing" and order.unlocked and not order.done
+			and order.level < GROWTH_MARKS.size() and order.marks >= GROWTH_MARKS[order.level])
+
+
+## What each growth offer adds: {"qty": units a freight, "price": dollars a unit}.
+func growth_terms(order_id: String) -> Dictionary:
+	var contract: Dictionary = data.contract_index[order_id]
+	return {"qty": maxi(roundi(int(contract["qty"]) * GROWTH_QTY), 2), "price": maxi(roundi(int(contract["price"]) * GROWTH_PRICE), 1)}
+
+
+## Answer a customer's offer with a bigger order ("volume") or a better rate ("rate").
+func cmd_grow_order(order_id: String, choice: String) -> bool:
+	if not orders.has(order_id) or not growth_ready(order_id) or choice not in ["volume", "rate"]:
+		return false
+	var order: Order = orders[order_id]
+	var offer := growth_terms(order_id)
+	if choice == "volume":
+		order.extra_qty += offer["qty"]
+	else:
+		order.extra_price += offer["price"]
+	order.level += 1
+	order.marks = 0
+	order.fresh = false
+	_refresh_demand()
+	events.append({"type": "customer_grown", "id": order_id, "choice": choice})
+	return true
+
+
+## Units of an item a day's shift can turn out with full crews, when every bench divides
+## its time evenly between the products it is set to make.
+func daily_capacity(item: String) -> float:
+	var total := 0.0
+	for recipe_id in data.recipes_for(item):
+		if not recipe_unlocked(recipe_id):
+			continue
+		var recipe: Dictionary = data.recipes[recipe_id]
+		for facility: Facility in facilities.values():
+			if not facility.built or not data.facilities[facility.type].get("recipes", []).has(recipe_id):
+				continue
+			if data.facilities[facility.type]["kind"] == "gather":
+				# Loggers spend most of a trip walking, whatever the speed of the saw.
+				total += max_staff(facility) * int(tier_def(facility)["yield"]) * DAY_LENGTH / 16.0
+			elif facility.enabled.has(recipe_id):
+				total += (int(recipe["outputs"][item]) * max_staff(facility) * operating_speed(facility)
+						* DAY_LENGTH / float(recipe["time"]) / facility.enabled.size())
+	return total
+
+
+func telegram_slots() -> int:
+	if not flags.has("g:cottage"):
+		return 0
+	return 1 if chapter_number() == 1 else (2 if chapter_number() < 4 else 3)
+
+
+## A wire arrives overnight, for something the valley has already shown it can make.
+func _receive_telegram() -> void:
+	var open := 0
+	var slot: Order = null
+	var taken := {}
+	for contract: Dictionary in data.contracts:
+		if contract["type"] != "telegram":
+			continue
+		var order: Order = orders[contract["id"]]
+		if not order.terms.is_empty():
+			taken[order.terms["item"]] = true
+			if order.unlocked:
+				open += 1
+		elif slot == null:
+			slot = order
+	if slot == null or open >= telegram_slots() or _rng.randf() > TELEGRAM_CHANCE:
+		return
+	var candidates := []
+	for wire: Dictionary in data.telegrams:
+		var item: String = wire["item"]
+		if not taken.has(item) and produced_total.get(item, 0) >= 5 and daily_capacity(item) >= 3.0:
+			# Newer goods come up more often, but nobody forgets the sawmill.
+			for weight in 3 if int(data.items[item].get("chapter", 1)) == chapter_number() else 1:
+				candidates.append(wire)
+	if candidates.is_empty():
+		return
+	var wire: Dictionary = candidates[_rng.randi_range(0, candidates.size() - 1)]
+	var freights := _rng.randi_range(2, 3)
+	var share := _rng.randf_range(0.4, 0.75)
+	var qty := roundi(minf(daily_capacity(wire["item"]) * share, train_capacity() * 0.4) * freights)
+	qty = maxi(qty, 2) if qty < 12 else snappedi(qty, 5)
+	var price := ceili(float(data.items[wire["item"]]["value"]) * 1.2)
+	slot.terms = {"title": wire["title"], "client": wire["client"], "blurb": wire["text"], "item": wire["item"], "qty": qty,
+		"price": price, "reward": maxi(snappedi(roundi(qty * price * TELEGRAM_BONUS), 5), 25), "chapter": chapter_number()}
+	slot.freights = freights
+	slot.unlocked = true
+	slot.fresh = true
+	slot.progress = 0
+	_apply_telegram(slot)
+	events.append({"type": "telegram_new", "id": slot.id})
+
+
+## A telegram's contract is written fresh each time. Everything downstream reads the
+## same fields it would for any other order.
+func _apply_telegram(order: Order) -> void:
+	var contract: Dictionary = data.contract_index[order.id]
+	for field in ["title", "client", "blurb", "item", "qty", "price", "reward", "chapter"]:
+		contract.erase(field)
+	contract.merge(order.terms)
+
+
+## Turning a wire down frees the operator for the next one.
+func cmd_decline_telegram(order_id: String) -> bool:
+	if not orders.has(order_id) or data.contract_index[order_id]["type"] != "telegram" or not orders[order_id].unlocked:
+		return false
+	_close_telegram(orders[order_id])
+	_refresh_demand()
+	return true
+
+
+func _close_telegram(order: Order) -> void:
+	order.unlocked = false
+	order.active = false
+	order.fresh = false
+	if priority_order == order.id:
+		priority_order = ""
+
+
+## Each departure uses up one of the freights a telegram allowed. A lapsed wire costs
+## nothing: goods already shipped were paid for and the rest go back to the warehouse.
+func _age_telegrams() -> void:
+	for contract: Dictionary in data.contracts:
+		if contract["type"] != "telegram":
+			continue
+		var order: Order = orders[contract["id"]]
+		if not order.unlocked:
+			continue
+		order.freights -= 1
+		if order.freights <= 0:
+			if order.active:
+				events.append({"type": "telegram_lapsed", "id": order.id, "client": contract["client"], "progress": order.progress})
+			_close_telegram(order)
+	_refresh_demand()
+
+
+## A slot is free again once nothing on the platform or in anyone's hands belongs to it.
+func _clear_telegrams() -> void:
+	for contract: Dictionary in data.contracts:
+		if contract["type"] != "telegram":
+			continue
+		var order: Order = orders[contract["id"]]
+		if order.unlocked or order.terms.is_empty() or order.staged + order.incoming + order.reserved + order.loading + order.loaded > 0:
+			continue
+		order.terms = {}
+		order.progress = 0
+		_apply_telegram(order)
+		_requests_valid = false
 
 
 # --- Demand and recipes --------------------------------------------------------------------
@@ -859,12 +1072,20 @@ func _compute_demand() -> void:
 				_demand[contract["item"]] = _demand.get(contract["item"], 0) + missing
 
 
+## The quantity a customer currently takes, including any growth they have agreed.
+func order_qty(contract: Dictionary) -> int:
+	return int(contract["qty"]) + orders[contract["id"]].extra_qty
+
+
+func order_price(contract: Dictionary) -> int:
+	return int(contract.get("price", 0)) + orders[contract["id"]].extra_price
+
+
 ## Units of this order wanted on the next freight.
 func order_need(contract: Dictionary) -> int:
-	var order: Order = orders[contract["id"]]
 	if contract["type"] == "standing":
-		return int(contract["qty"])
-	return maxi(int(contract["qty"]) - order.progress, 0)
+		return order_qty(contract)
+	return maxi(int(contract["qty"]) - orders[contract["id"]].progress, 0)
 
 
 ## Units still to stage for an order. Standing orders refill the platform for
@@ -1255,6 +1476,9 @@ func _refresh_worker_paths() -> void:
 
 func _advance(worker: Worker) -> void:
 	var speed := walk_speed() * (1.5 if worker.hurry else 1.0)
+	var here := Vector2i(worker.pos.floor())
+	if here.x >= 0 and here.y >= 0 and here.x < W and here.y < H:
+		speed *= 1.0 + LANE_SPEED * wear[here.y * W + here.x]
 	var step := speed * DT
 	while step > 0.0 and worker.path_i < worker.path.size():
 		var target := worker.path[worker.path_i]
@@ -1271,7 +1495,10 @@ func _advance(worker: Worker) -> void:
 	var tile := Vector2i(worker.pos.floor())
 	if tile.x >= 0 and tile.y >= 0 and tile.x < W and tile.y < H:
 		var index := tile.y * W + tile.x
-		wear[index] = minf(wear[index] + DT * 0.012, 1.0)
+		var before := wear[index]
+		wear[index] = minf(before + DT * 0.012, 1.0)
+		if floorf(before * LANE_STEPS) != floorf(wear[index] * LANE_STEPS):
+			_astar.set_point_weight_scale(tile, _lane_weight(wear[index]))
 	if worker.job.get("kind", "") == "haul" and carry_capacity() > 2:
 		worker.anim = "push"
 	else:
@@ -1755,14 +1982,15 @@ func _requests() -> Array:
 				rank = JOB_URGENT
 			list.append({"dst": ["in", facility.id], "pos": access_pos(facility), "item": item, "qty": missing, "prio": prio, "rank": rank})
 	for site: Site in sites.values():
-		# Capital works generally draw materials ahead of routine freight.
-		var prio := 80.0 if site.kind in ["build", "upgrade"] else 78.0
-		# Fit the first motor or prove a prototype promptly even when a civic project
-		# is collecting a much larger batch of the same components.
-		if site.kind == "research":
-			prio = 86.0
-		elif site.kind == "retrofit":
-			prio = 120.0
+		# Capital works draw materials ahead of routine freight. A civic project is large
+		# enough to starve every bench, so it waits behind an empty one.
+		var prio := 78.0
+		# The depot's own jobs need a handful of parts and pay back from the day they open.
+		# A hungry workshop must not eat the ten boards its new neighbour is waiting for.
+		if site.kind in ["build", "retrofit"]:
+			prio = 130.0
+		elif site.kind in ["upgrade", "research"]:
+			prio = 118.0
 		for item in site.needs:
 			var missing: int = site.needs[item] - site.delivered.get(item, 0) - site.incoming.get(item, 0)
 			if missing > 0:
@@ -2435,7 +2663,7 @@ func cmd_hire() -> bool:
 
 
 func wagon_cost() -> int:
-	return 350 + 250 * maxi(wagons - 2, 0)
+	return WAGON_COSTS[clampi(wagons - 2, 0, WAGON_COSTS.size() - 1)]
 
 
 func cmd_add_wagon() -> bool:
@@ -2548,7 +2776,7 @@ func save_state() -> Dictionary:
 			"locomotive_name", "locomotive_commissioned", "pending_trial", "trial_service", "regional_sites", "powered_batches",
 			"train_day", "bridge_stage", "chapter_done", "goal_index", "flags", "lots_built", "stock",
 			"targets", "next_id", "warehouse_id", "produced_total", "delivered_total", "made_ring", "used_ring",
-			"full_orders", "earned_total", "last_payout", "stat_slot", "stat_clock", "_second", "tree_growth", "tree_kind", "wear"]:
+			"full_orders", "telegrams_filled", "best_freight", "earned_total", "last_payout", "stat_slot", "stat_clock", "_second", "tree_growth", "tree_kind", "wear"]:
 		var value: Variant = get(key)
 		state[key] = value.duplicate(true) if value is Array or value is Dictionary else value
 	state["rng"] = _rng.state
@@ -2571,6 +2799,7 @@ func load_state(state: Dictionary) -> bool:
 			continue
 		if key in self:
 			set(key, state[key])
+	_index_lanes()
 	if not state.has("freight_eastbound"):
 		freight_eastbound = chapter_done
 	_rng.state = int(state.get("rng", 1))
@@ -2614,8 +2843,11 @@ func load_state(state: Dictionary) -> bool:
 		orders[order.id] = order
 	for packed in state["orders"]:
 		if orders.has(packed.get("id", "")):
-			_unpack(orders[packed["id"]], packed)
-			orders[packed["id"]].loading = 0
+			var order: Order = orders[packed["id"]]
+			_unpack(order, packed)
+			order.loading = 0
+			if data.contract_index[order.id]["type"] == "telegram":
+				_apply_telegram(order)
 	tree_taken.clear()
 	stock_reserved.clear()
 	store_incoming.clear()

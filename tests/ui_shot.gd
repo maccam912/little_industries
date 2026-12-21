@@ -3,7 +3,7 @@ extends SceneTree
 ## Run windowed, for example:
 ##   godot --path . --resolution 540x960 --script res://tests/ui_shot.gd -- OUT.png MINUTES PANEL [DEPOT.cfg]
 ## PANEL is one of: title, intro, none, pause, settings, build, production, orders, stock, valley,
-## workers, bridge, facility:TYPE, supply:ITEM, place:TYPE, lot:INDEX.
+## workers, bridge, orders:CONTRACT, facility:TYPE, supply:ITEM, place:TYPE, lot:INDEX.
 
 const Bot = preload("res://scripts/sim/bot.gd")
 
@@ -60,6 +60,8 @@ func _run() -> void:
 				game.open_panel("supply", parts[1])
 			"place":
 				game.begin_place(parts[1])
+			"orders" when parts.size() > 1:
+				game.open_panel("orders", parts[1])
 			"lot":
 				game.open_panel("lot", int(parts[1]))
 			_:

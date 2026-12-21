@@ -451,7 +451,7 @@
 				24.5,
 				52.4
 			],
-			"cost": 42000
+			"cost": 18000
 		},
 		{
 			"id": "p_frames",
@@ -478,7 +478,7 @@
 				24.5,
 				52.4
 			],
-			"cost": 18500
+			"cost": 14000
 		},
 		{
 			"id": "p_drivers",
@@ -800,6 +800,30 @@
 			"grants": [
 				"works_charter",
 				"mineral_charter"
+			]
+		},
+		{
+			"id": "s_bearings",
+			"type": "standing",
+			"title": "Bearings for the dynamo hall",
+			"client": "Kell Tramways",
+			"item": "bearings",
+			"qty": 14,
+			"price": 78,
+			"requires": [
+				"c:p_erecting"
+			]
+		},
+		{
+			"id": "s_couplers",
+			"type": "standing",
+			"title": "Couplers for the carriage works",
+			"client": "Valley Railway",
+			"item": "couplers",
+			"qty": 10,
+			"price": 96,
+			"requires": [
+				"works_charter"
 			]
 		}
 	],

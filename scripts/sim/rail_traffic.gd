@@ -5,7 +5,7 @@ const WorldGen = preload("res://scripts/sim/world_gen.gd")
 
 const TRACK_Y := WorldGen.TRACK_Y + 0.5
 const FREIGHT_OUTSIDE_X := -14.0
-const FREIGHT_EXIT_X := 80.0
+const FREIGHT_EXIT_X := 86.0
 const FREIGHT_HIDDEN_X := -100.0
 const LOCO_LENGTH := 2.55
 const WAGON_PITCH := 2.05

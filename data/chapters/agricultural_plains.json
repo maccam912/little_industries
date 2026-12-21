@@ -660,10 +660,10 @@
 			"client": "Riverbend Market",
 			"blurb": "Local timber and stone become a covered market with room for two traders.",
 			"needs": {
-				"trusses": 27,
-				"bricks": 150,
-				"frames": 38,
-				"tools": 48
+				"trusses": 14,
+				"bricks": 100,
+				"frames": 20,
+				"tools": 28
 			},
 			"labor": 140,
 			"reward": 4400,
@@ -676,7 +676,7 @@
 				37.5,
 				18.5
 			],
-			"cost": 3200
+			"cost": 6000
 		},
 		{
 			"id": "p_grain_exchange",
@@ -686,10 +686,10 @@
 			"client": "Fenwick Bakers",
 			"blurb": "Stock the grain counters with bagged flour and bread. Grain merchants open a regular route.",
 			"needs": {
-				"sacks": 140,
-				"flour": 240,
-				"bread": 260,
-				"gears": 48
+				"sacks": 90,
+				"flour": 150,
+				"bread": 160,
+				"gears": 32
 			},
 			"labor": 135,
 			"reward": 4600,
@@ -704,7 +704,7 @@
 				37.5,
 				18.5
 			],
-			"cost": 8500
+			"cost": 12000
 		},
 		{
 			"id": "p_orchard_exchange",
@@ -714,10 +714,10 @@
 			"client": "Orchard Co-op",
 			"blurb": "Hoist the awnings and stock the co-op counters with juice, preserves and fresh fruit.",
 			"needs": {
-				"canvas": 75,
-				"apples": 180,
-				"juice": 170,
-				"preserves": 155
+				"canvas": 40,
+				"apples": 100,
+				"juice": 95,
+				"preserves": 80
 			},
 			"labor": 135,
 			"reward": 4600,
@@ -732,7 +732,7 @@
 				37.5,
 				18.5
 			],
-			"cost": 10500
+			"cost": 14000
 		},
 		{
 			"id": "p_market",
@@ -742,11 +742,11 @@
 			"client": "Riverbend Market",
 			"blurb": "Furnish the completed market and supply both traders for their first fair.",
 			"needs": {
-				"furniture": 70,
-				"linen": 100,
-				"bread": 260,
-				"juice": 145,
-				"barrels": 55
+				"furniture": 40,
+				"linen": 60,
+				"bread": 160,
+				"juice": 90,
+				"barrels": 36
 			},
 			"labor": 190,
 			"reward": 5800,
@@ -766,7 +766,7 @@
 				37.5,
 				18.5
 			],
-			"cost": 16000
+			"cost": 26000
 		},
 		{
 			"id": "r_loom",
@@ -846,13 +846,13 @@
 			"title": "Feed for the co-op",
 			"client": "Orchard Co-op",
 			"item": "bran",
-			"qty": 60,
+			"qty": 36,
 			"requires": [
 				"chapter2"
 			],
 			"blurb": "The co-op buys the bran that comes off your millstones.",
 			"delivery": "train",
-			"reward": 2850
+			"reward": 1900
 		},
 		{
 			"id": "x_linen",
@@ -860,13 +860,13 @@
 			"title": "Linen for the boarding house",
 			"client": "Riverbend School",
 			"item": "linen",
-			"qty": 50,
+			"qty": 36,
 			"requires": [
 				"chapter2"
 			],
 			"blurb": "Fit the school boarding rooms with new linen.",
 			"delivery": "train",
-			"reward": 3950
+			"reward": 2900
 		},
 		{
 			"id": "x_bread_run",
@@ -875,8 +875,8 @@
 			"title": "The market bread round",
 			"client": "Fenwick Bakers",
 			"item": "bread",
-			"qty": 390,
-			"reward": 8800,
+			"qty": 220,
+			"reward": 6000,
 			"requires": [
 				"grain_exchange"
 			],
@@ -890,8 +890,8 @@
 			"title": "The orchard market round",
 			"client": "Orchard Co-op",
 			"item": "juice",
-			"qty": 230,
-			"reward": 9200,
+			"qty": 120,
+			"reward": 6200,
 			"requires": [
 				"orchard_exchange"
 			],
@@ -918,6 +918,42 @@
 			],
 			"grants": [
 				"cold_press"
+			]
+		},
+		{
+			"id": "s_flour",
+			"type": "standing",
+			"title": "Flour for the town bakers",
+			"client": "Fenwick Bakers",
+			"item": "flour",
+			"qty": 16,
+			"price": 21,
+			"requires": [
+				"c:p_market_hall"
+			]
+		},
+		{
+			"id": "s_linen",
+			"type": "standing",
+			"title": "Linen for the infirmary",
+			"client": "Fenwick Infirmary",
+			"item": "linen",
+			"qty": 10,
+			"price": 34,
+			"requires": [
+				"c:x_linen"
+			]
+		},
+		{
+			"id": "s_preserves",
+			"type": "standing",
+			"title": "Preserves for the grand hotel",
+			"client": "Grand Hotel, Kell",
+			"item": "preserves",
+			"qty": 8,
+			"price": 53,
+			"requires": [
+				"c:p_market_hall"
 			]
 		}
 	],
