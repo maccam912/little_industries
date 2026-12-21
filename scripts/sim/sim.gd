@@ -14,6 +14,9 @@ const JOB_ROUTINE := 0
 const JOB_OUTPUT := 1
 const JOB_INPUT := 2
 const JOB_URGENT := 3
+const JOB_OWN_DELIVERY := 4
+const JOB_OWN_STORAGE := 5
+const JOB_OWN_URGENT_INPUT := 6
 const SAVE_VERSION := 2
 const W := WorldGen.W
 const H := WorldGen.H
@@ -536,7 +539,7 @@ func cmd_set_route(mode: String) -> bool:
 
 
 func branch_capacity() -> int:
-	var capacity := 24 + (8 if flags.has("tipper") else 0)
+	var capacity := 48 + (8 if flags.has("tipper") else 0)
 	return capacity * (2 if flags.has("backhaul") else 1)
 
 
@@ -1314,6 +1317,38 @@ func _tick_worker(worker: Worker) -> void:
 		worker.dir = (WorldGen.CAMPFIRE - worker.pos).normalized()
 
 
+func _clears_output(job: Dictionary, facility: Facility) -> bool:
+	return job.get("src") == ["out", facility.id] and data.facilities[facility.type]["products"].has(job["item"])
+
+
+func _operator_errand(worker: Worker, facility: Facility) -> Dictionary:
+	if facility.status not in [Status.OUTPUT_FULL, Status.WAIT_INPUT, Status.TARGET_MET]:
+		return {}
+	worker.think -= DT
+	if worker.think > 0.0:
+		return {}
+	# A stock target or missing input can mask a full yard. Check the actual
+	# racks, since another worker may also have picked up a load this tick.
+	var remaining := out_total(facility)
+	var capacity := out_capacity(facility)
+	if remaining >= capacity:
+		worker.think = 0.6
+		for id in facility.staff:
+			var job := worker_by_id(id).job
+			if _clears_output(job, facility) and job["phase"] == 0:
+				remaining -= job["qty"]
+		# Keep coworkers at the bench if the pickup will make room to work.
+		if remaining < capacity:
+			return {}
+		return _find_job(worker, facility)
+	var waiting := facility.status == Status.WAIT_INPUT and facility.blocked_for > 1.5
+	var spare := facility.status == Status.TARGET_MET and facility.blocked_for > 4.0
+	if waiting or spare:
+		worker.think = 0.6
+		return _find_job(worker, null)
+	return {}
+
+
 func _tick_operator(worker: Worker, facility: Facility) -> void:
 	var def: Dictionary = data.facilities[facility.type]
 	# A crew raises its own upgrade once the materials are in.
@@ -1322,19 +1357,10 @@ func _tick_operator(worker: Worker, facility: Facility) -> void:
 		if _site_ready(site) and site.labor_done < site.labor and _builders(site.id) < 3:
 			_start_job(worker, {"kind": "build", "site": site.id})
 			return
-	var blocked := facility.status == Status.WAIT_INPUT or facility.status == Status.OUTPUT_FULL
-	# With nothing to make, the crew lends the haulers a hand.
-	var spare := facility.status == Status.TARGET_MET and facility.blocked_for > 4.0
-	if (blocked and facility.blocked_for > 1.5) or spare:
-		worker.think -= DT
-		if worker.think <= 0.0:
-			worker.think = 0.6
-			# A blocked crew temporarily lends its hands anywhere; it returns
-			# to the bench as soon as production can continue.
-			var job := _find_job(worker, null)
-			if not job.is_empty():
-				_start_job(worker, job)
-				return
+	var errand := _operator_errand(worker, facility)
+	if not errand.is_empty():
+		_start_job(worker, errand)
+		return
 	if def["kind"] == "gather" and facility.status in [Status.WORKING, Status.NO_RESOURCE]:
 		worker.think -= DT
 		if worker.think <= 0.0:
@@ -1677,6 +1703,12 @@ func store_room(item: String) -> int:
 	return store_capacity() - stock.get(item, 0) - store_incoming.get(item, 0) - (branch_cargo.get(item, 0) if branch_leg == 2 else 0)
 
 
+func siding_room(facility: Facility, item: String) -> int:
+	if facility.tile.x <= WorldGen.BRIDGE_X1 or not _branch_takes(item):
+		return 0
+	return maxi(2 * branch_capacity() - int(siding_stock.get(item, 0)) - int(siding_incoming.get(item, 0)), 0)
+
+
 func _site_ready(site: Site) -> bool:
 	for item in site.needs:
 		if site.delivered.get(item, 0) < site.needs[item]:
@@ -1779,7 +1811,7 @@ func _requests() -> Array:
 	return list
 
 
-func _best_source(item: String, dst_pos: Vector2, from: Vector2, skip_facility: int) -> Dictionary:
+func _best_source(item: String, dst_pos: Vector2, from: Vector2, skip_facility: int, bulk_refill := false) -> Dictionary:
 	var best := {}
 	var best_cost := INF
 	var east := dst_pos.x > WorldGen.BRIDGE_X1
@@ -1791,8 +1823,12 @@ func _best_source(item: String, dst_pos: Vector2, from: Vector2, skip_facility: 
 		var pos := _store_door
 		best = {"src": ["store", 0], "pos": pos, "avail": in_store}
 		best_cost = from.distance_to(pos) + pos.distance_to(dst_pos)
+	# Let haulers cross the bridge for low benches and orders when the depot
+	# runs dry. Leave routine buffer refills to the branch train.
+	var branch_goods := dst_pos.x < WorldGen.BRIDGE_X0 and _branch_takes(item)
+	var by_road := branch_goods and not bulk_refill and in_store <= 0
 	var at_siding: int = siding_stock.get(item, 0) - siding_reserved.get(item, 0)
-	if at_siding > 0 and east:
+	if at_siding > 0 and (east or by_road):
 		var pos := regional_site(2)
 		var cost := from.distance_to(pos) + pos.distance_to(dst_pos)
 		if cost < best_cost:
@@ -1806,7 +1842,7 @@ func _best_source(item: String, dst_pos: Vector2, from: Vector2, skip_facility: 
 		var ready: int = facility.outbuf.get(item, 0) - facility.reserved.get(item, 0)
 		if ready <= 0:
 			continue
-		if dst_pos.x < WorldGen.BRIDGE_X0 and facility.tile.x > WorldGen.BRIDGE_X1 and _branch_takes(item):
+		if branch_goods and not by_road and facility.tile.x > WorldGen.BRIDGE_X1:
 			continue
 		var pos := access_pos(facility)
 		var cost := from.distance_to(pos) + pos.distance_to(dst_pos)
@@ -1825,22 +1861,20 @@ func _saleable_stock(item: String) -> int:
 
 ## The best job for a worker. Free haulers take the closest job within a short
 ## radius. Otherwise urgent inputs and critical work come first, followed by
-## routine input deliveries, urgent output clearing and ordinary jobs. `own`
-## limits an operator to errands for their own facility while haulers are available.
-func _find_job(worker: Worker, own: Facility) -> Dictionary:
+## routine input deliveries, urgent output clearing and ordinary jobs. Operators
+## blocked by full racks supply low benches directly, then store their own products.
+func _find_job(worker: Worker, clear_output: Facility) -> Dictionary:
 	var candidates := []
 	var carry := carry_capacity()
-	var only_own := own != null and free_workers() > 0
 	for request in _requests():
 		var dst: Array = request["dst"]
-		if only_own and not (dst[0] == "in" and dst[1] == own.id):
-			continue
 		var source := {}
 		if request.has("src"):
 			var staged: int = orders[request["src"][1]].staged - orders[request["src"][1]].reserved
 			source = {"src": request["src"], "pos": request["src_pos"], "avail": staged}
 		else:
-			source = _best_source(request["item"], request["pos"], worker.pos, dst[1] if dst[0] == "in" else 0)
+			source = _best_source(request["item"], request["pos"], worker.pos,
+				dst[1] if dst[0] == "in" else 0, request.get("rank") == JOB_INPUT)
 		if source.is_empty() or source["avail"] <= 0:
 			continue
 		var limit := maxi(carry, 4) if dst[0] == "train" else carry
@@ -1853,17 +1887,8 @@ func _find_job(worker: Worker, own: Facility) -> Dictionary:
 		var candidate_distance := worker.pos.distance_to(source["pos"])
 		candidates.append({"job": {"kind": "haul", "item": request["item"], "qty": amount, "src": source["src"], "dst": dst,
 			"phase": 0, "hurry": request.get("hurry", false)}, "rank": rank, "score": score, "distance": candidate_distance})
-	if not only_own:
-		for site: Site in sites.values():
-			if not _site_ready(site) or site.labor_done >= site.labor or _builders(site.id) >= 3:
-				continue
-			var distance := worker.pos.distance_to(site.pos)
-			var score := 85.0 - 0.35 * distance
-			candidates.append({"job": {"kind": "build", "site": site.id}, "rank": JOB_URGENT,
-				"score": score, "distance": distance})
-	# Bring finished goods back to the store, with full and nearly full yards
-	# ahead of routine freight but behind every input delivery.
-	for facility: Facility in [own] if only_own else _facilities_with_output:
+	# Bring finished goods back to the store or branch siding.
+	for facility: Facility in _facilities_with_output:
 		var output := out_total(facility)
 		var capacity := out_capacity(facility)
 		var full := output >= capacity
@@ -1873,12 +1898,9 @@ func _find_job(worker: Worker, own: Facility) -> Dictionary:
 			var ready: int = facility.outbuf[item] - facility.reserved.get(item, 0)
 			if ready <= 0:
 				continue
-			var via_rail := facility.tile.x > WorldGen.BRIDGE_X1 and _branch_takes(item)
-			var room: int
-			if via_rail:
-				room = 2 * branch_capacity() - int(siding_stock.get(item, 0)) - int(siding_incoming.get(item, 0))
-			else:
-				room = store_room(item)
+			var siding_space := siding_room(facility, item)
+			var via_rail := siding_space > 0
+			var room := siding_space if via_rail else store_room(item)
 			if room <= 0:
 				continue
 			var amount := mini(mini(ready, carry), room)
@@ -1893,6 +1915,14 @@ func _find_job(worker: Worker, own: Facility) -> Dictionary:
 			var distance := worker.pos.distance_to(pos)
 			candidates.append({"job": {"kind": "haul", "item": item, "qty": amount, "src": ["out", facility.id],
 				"dst": ["siding" if via_rail else "store", 0], "phase": 0}, "rank": rank, "score": score, "distance": distance})
+	if clear_output == null or candidates.is_empty():
+		for site: Site in sites.values():
+			if not _site_ready(site) or site.labor_done >= site.labor or _builders(site.id) >= 3:
+				continue
+			var distance := worker.pos.distance_to(site.pos)
+			var score := 85.0 - 0.35 * distance
+			candidates.append({"job": {"kind": "build", "site": site.id}, "rank": JOB_URGENT,
+				"score": score, "distance": distance})
 	var nearest := {}
 	var nearest_distance := INF
 	var best := {}
@@ -1901,6 +1931,15 @@ func _find_job(worker: Worker, own: Facility) -> Dictionary:
 	for candidate in candidates:
 		var distance: float = candidate["distance"]
 		var rank: int = candidate["rank"]
+		if clear_output != null:
+			var job: Dictionary = candidate["job"]
+			if _clears_output(job, clear_output):
+				if job["dst"][0] == "in" and rank == JOB_URGENT:
+					rank = JOB_OWN_URGENT_INPUT
+				elif job["dst"][0] in ["store", "siding"]:
+					rank = JOB_OWN_STORAGE
+				else:
+					rank = JOB_OWN_DELIVERY
 		var score: float = candidate["score"]
 		var nearer := nearest.is_empty() or distance < nearest_distance
 		var tied := not nearest.is_empty() and is_equal_approx(distance, nearest_distance)

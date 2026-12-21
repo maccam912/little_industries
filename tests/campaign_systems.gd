@@ -10,6 +10,9 @@ var failures := 0
 func _initialize() -> void:
 	_catalogue()
 	_return_freight()
+	_mine_to_foundry()
+	_siding_pickup()
+	_siding_overflow()
 	_freight_in_transit()
 	_empty_wagons()
 	_reopened_order()
@@ -50,14 +53,16 @@ func _return_freight() -> void:
 	sim.flags["siding"] = true
 	sim.flags["chapter1"] = true
 	sim.flags["chapter2"] = true
+	_expect(sim.branch_capacity() == 48, "The branch train can bring back 48 goods before upgrades.")
+	sim.store().tier = 2
 	var grove := sim._add_facility("orchard", Vector2i(55, 40), 0)
 	grove.built = true
 	grove.enabled = ["apples"]
 	sim.cmd_set_staff(grove.id, 1)
 	sim.stock["crates"] = 8
 	sim.stock["apples"] = sim.store_capacity() - 2
-	sim.siding_stock = {"ore": 30, "apples": 20}
-	sim.cmd_set_target("apples", 60)
+	sim.siding_stock = {"ore": 60, "apples": 20}
+	sim.cmd_set_target("apples", sim.store_capacity() + 20)
 	_expect(sim.cmd_set_route("orchard"), "The dispatcher can give fruit first claim.")
 	sim._requests()
 	var orchard_door := sim.access_pos(grove)
@@ -86,6 +91,96 @@ func _return_freight() -> void:
 	restored.tick()
 	_expect(restored.stock["apples"] == restored.store_capacity(), "Returning fruit is unloaded exactly once.")
 	_expect(restored.branch_cargo.is_empty() and restored.branch_last_delivery == original_load, "The depot records the actual return cargo.")
+
+
+func _iron_hills(rail: bool) -> Sim:
+	var sim := Sim.new()
+	sim.new_game()
+	sim.chapter_done = true
+	sim._open_bridge()
+	sim.flags["chapter1"] = true
+	if rail:
+		sim.flags["siding"] = true
+	return sim
+
+
+func _mine_to_foundry() -> void:
+	for rail in [false, true]:
+		var sim := _iron_hills(rail)
+		if rail:
+			sim.branch_leg = 3
+			sim.day_time = 70.0  # Today's branch train has already returned.
+			sim.store().tier = 3
+		var mine := sim._add_facility("mine", Vector2i(54, 28), 0)
+		var foundry := sim._add_facility("furnace", Vector2i(17, 34), 0)
+		mine.built = true
+		foundry.built = true
+		mine.enabled = ["ore"]
+		foundry.enabled = ["iron"]
+		foundry.recipe = "iron"
+		mine.outbuf["ore"] = sim.out_capacity(mine)
+		foundry.inbuf["charcoal"] = 12
+		var miner: Sim.Worker = sim.workers[0]
+		miner.pos = sim.spot_pos(mine, 0)
+		sim.cmd_set_staff(mine.id, 2)
+		sim.cmd_set_staff(foundry.id, 1)
+		sim.tick()
+		_expect(mine.status == Sim.Status.OUTPUT_FULL and foundry.status == Sim.Status.WAIT_INPUT
+				and sim.available("ore") == sim.out_capacity(mine) and sim.stock["ore"] == 0,
+			"Ore can count toward global stock while the foundry has none.")
+		_expect(miner.job.get("src") == ["out", mine.id] and miner.job.get("dst") == ["in", foundry.id],
+			"A blocked miner takes ore straight to a starved foundry, with or without the train.")
+		_expect(Advisor.explain(sim, mine)["cause"].contains("collecting iron ore"),
+			"The mine reports the pickup while its yard is still full.")
+		if rail:
+			_expect(foundry.incoming.get("ore") == sim.carry_capacity() and sim.siding_incoming.get("ore", 0) > 0,
+				"Once the foundry has a few batches booked, the remaining ore still goes by rail.")
+		for tick in 900:
+			sim.tick()
+			if foundry.produced > 0:
+				break
+		_expect(foundry.produced > 0, "The foundry makes iron before the next branch service.")
+
+
+func _siding_pickup() -> void:
+	var sim := _iron_hills(true)
+	var foundry := sim._add_facility("furnace", Vector2i(17, 34), 0)
+	foundry.built = true
+	foundry.enabled = ["iron"]
+	foundry.recipe = "iron"
+	foundry.staff_target = 1
+	sim.siding_stock["ore"] = 20
+	var hauler: Sim.Worker = sim.workers[0]
+	var job := sim._find_job(hauler, null)
+	_expect(job.get("src") == ["siding", 0] and job.get("dst") == ["in", foundry.id],
+		"A hauler can collect ore from the siding for a foundry across the bridge.")
+	if job.is_empty():
+		return
+	sim._start_job(hauler, job)
+	var restored := Sim.new()
+	_expect(restored.load_state(sim.save_state()), "A cross-bridge pickup survives a reload.")
+	restored.day_time = Sim.RailTraffic.BRANCH_ARRIVAL
+	restored.branch_leg = 1
+	restored._tick_branch()
+	var booked := sim.carry_capacity()
+	_expect(restored.siding_stock["ore"] == booked and restored.branch_cargo.get("ore") == 20 - booked,
+		"The train leaves the hauler's reserved load on the siding.")
+
+
+func _siding_overflow() -> void:
+	var sim := _iron_hills(true)
+	var mine := sim._add_facility("mine", Vector2i(54, 28), 0)
+	mine.built = true
+	mine.enabled = ["ore"]
+	mine.outbuf["ore"] = sim.out_capacity(mine)
+	sim.siding_stock["ore"] = 2 * sim.branch_capacity()
+	var miner: Sim.Worker = sim.workers[0]
+	miner.pos = sim.spot_pos(mine, 0)
+	sim.cmd_set_staff(mine.id, 1)
+	sim.tick()
+	_expect(mine.status == Sim.Status.TARGET_MET and miner.job.get("src") == ["out", mine.id]
+			and miner.job.get("dst") == ["store", 0],
+		"A miner can take overflow to the warehouse even when global stock meets the target.")
 
 
 func _motors_and_engine() -> void:

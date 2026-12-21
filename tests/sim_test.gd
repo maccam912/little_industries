@@ -19,6 +19,7 @@ func _run() -> void:
 	_workshop_record()
 	_logistics()
 	_blocked_operator_haul()
+	_clear_own_output()
 	_chapter()
 	if _failures == 0:
 		print("Simulation checks passed: save round trip, workshop rotation and chapter balance.")
@@ -212,6 +213,8 @@ func _blocked_operator_haul() -> void:
 	var post := sim._add_facility("sawmill", Vector2i(20, 24), 0)
 	post.built = true
 	post.staff_target = 1
+	post.outbuf["boards"] = sim.out_capacity(post)
+	sim.stock["boards"] = sim.store_capacity()
 	var mill := sim._add_facility("sawmill", Vector2i(31, 25), 0)
 	mill.built = true
 	mill.enabled = ["boards"]
@@ -229,7 +232,43 @@ func _blocked_operator_haul() -> void:
 	sim._requests_valid = false
 	sim._tick_operator(worker, post)
 	_expect(worker.job.get("kind") == "haul" and worker.job.get("dst") == ["in", mill.id],
-		"A blocked operator temporarily hauls for another facility.")
+		"With no room for their output, a blocked operator hauls for another facility.")
+
+
+func _clear_own_output() -> void:
+	var sim := Sim.new()
+	sim.new_game(7)
+	for order: Sim.Order in sim.orders.values():
+		order.active = false
+	var mill := sim._add_facility("sawmill", Vector2i(20, 24), 0)
+	mill.built = true
+	mill.enabled = ["boards"]
+	mill.outbuf["boards"] = sim.out_capacity(mill)
+	mill.inbuf["logs"] = 2
+	sim.stock["logs"] = 20  # An urgent input delivery competes for the same crew.
+	sim.cmd_set_staff(mill.id, 2)
+	for worker: Sim.Worker in sim.workers:
+		if worker.home == mill.id:
+			worker.pos = sim.spot_pos(mill, mill.staff.find(worker.id))
+			worker.at_post = true
+		else:
+			worker.think = 60.0  # Keep regular haulers out of this pickup.
+	sim.tick()
+	var load := sim.carry_capacity()
+	_expect(mill.status == Sim.Status.OUTPUT_FULL and mill.reserved.get("boards") == load
+			and sim.store_incoming.get("boards") == load and sim._present_staff(mill) == 1,
+		"One operator immediately books their own full rack for storage ahead of input refills.")
+	for tick in 20:
+		sim.tick()
+	_expect(mill.progress > 0.0 and sim.stock["boards"] == 0 and sim.out_total(mill) == sim.out_capacity(mill) - load,
+		"The other sawyer starts the next batch while the boards are still on the road.")
+	for tick in 200:
+		sim.tick()
+		if sim._present_staff(mill) == 2:
+			break
+	_expect(sim.stock["boards"] == load and sim.store_incoming.get("boards") == 0
+			and mill.reserved.get("boards") == 0 and sim._present_staff(mill) == 2,
+		"The sawyer delivers once and returns to the same bench.")
 
 
 func _chapter() -> void:

@@ -129,11 +129,16 @@ static func explain(sim: Sim, facility: Sim.Facility) -> Dictionary:
 		Sim.Status.OUTPUT_FULL:
 			var pile := ""
 			for item in facility.outbuf:
-				if def["products"].has(item) and facility.outbuf[item] > facility.outbuf.get(pile, 0):
+				if not def["products"].has(item):
+					continue
+				if facility.reserved.get(item, 0) > 0:
+					return {"headline": "Output yard full", "cause": "A worker is collecting %s." % item_name(sim, item),
+						"action": "", "item": item, "tone": Tone.NOTE}
+				if facility.outbuf[item] > facility.outbuf.get(pile, 0):
 					pile = item
 			var cause := "The crew needs room to set down the next batch."
-			var action := "Free up a worker to haul finished goods."
-			if pile != "" and sim.store_room(pile) <= 0:
+			var action := "The crew can haul finished goods while they wait."
+			if pile != "" and sim.store_room(pile) <= 0 and sim.siding_room(facility, pile) <= 0:
 				cause = "The warehouse has no room left for %s." % item_name(sim, pile)
 				action = "Take an order that uses this stock."
 				if sim.store().tier < sim.data.facilities[sim.store().type]["tiers"].size():
@@ -160,7 +165,7 @@ static func explain(sim: Sim, facility: Sim.Facility) -> Dictionary:
 					"action": "Haulers can collect the load when it reaches Riverbend.", "tone": Tone.NOTE}
 			if sim.siding_stock.get(item, 0) > 0 and sim.stock.get(item, 0) <= 0 and sim._branch_takes(item):
 				return {"headline": "Waiting for " + name, "cause": "The next load is at the Iron Hills siding.",
-					"action": "Choose a freight priority in Valley.", "tone": Tone.NOTE}
+					"action": "Haulers can cross the bridge between trains.", "tone": Tone.NOTE}
 			if sim.available(item) > 0:
 				var action := "Raise this building’s priority." if facility.priority < 2 else "Free up a worker to haul."
 				return {"headline": "Waiting for " + name, "cause": "The next delivery still needs a hauler.",
