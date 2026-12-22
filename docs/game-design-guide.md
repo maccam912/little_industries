@@ -149,7 +149,8 @@ Include a global production dashboard where you can sort every product by shorta
 | Worker specialization | Train existing workers or hire more |
 | Research | Invest money in new equipment or immediate capacity |
 | Inventory targets | Balance stockpiling against working capital |
-| Recycling | Recover materials from industrial scrap |
+| Output space | Each product fills its own rack, so a surplus of one never stops the rest |
+| Recycling | Burn a surplus for a tenth of its value, or hold it for an order |
 | Freight capacity | Add another wagon, up to seven, or give the space to the goods worth most |
 | Customer terms | Take a bigger order or a better price |
 | Yard layout | Crews walk up to 30% faster on well-trodden lanes |

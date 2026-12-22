@@ -36,6 +36,8 @@ var _keep: Button
 var _demolish_note: Label
 var _demolish_armed := false
 var _recipe_buttons := {}
+var _burn_buttons := {}
+var _burn_empty: Label
 
 
 func _init(owner: Control, what: String, arg: Variant) -> void:
@@ -85,6 +87,8 @@ func signature() -> String:
 
 func build() -> void:
 	_recipe_buttons.clear()
+	_burn_buttons.clear()
+	_burn_empty = null
 	_priority_buttons.clear()
 	_site_rows.clear()
 	_last_status = {}
@@ -153,6 +157,8 @@ func _build_facility() -> void:
 		_site_block(sim.sites.get(facility.site))
 	if facility.built and def["kind"] == "store":
 		_store_block()
+	if facility.built and def["kind"] == "recycler":
+		_burn_block()
 	if facility.built and sim.max_staff(facility) > 0:
 		_work_controls()
 		_staff_block()
@@ -231,7 +237,7 @@ func _update_status(facility: Sim.Facility) -> void:
 			visit.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			visit.pressed.connect(game.inspect_facility.bind(supplier.id, true))
 			card.get_child(0).add_child(visit)
-		if facility.status == Sim.Status.WORKING and not facility.paused and sim.data.facilities[facility.type]["kind"] == "maker":
+		if facility.status == Sim.Status.WORKING and not facility.paused and sim.data.facilities[facility.type]["kind"] in ["maker", "recycler"]:
 			_batch = UI.progress(facility.progress, "ProgressBrass", 7)
 			card.get_child(0).add_child(_batch)
 		_status_box.add_child(card)
@@ -294,7 +300,7 @@ func _recipe_block(facility: Sim.Facility) -> void:
 	var card := UI.panel("Card")
 	var box := UI.vbox(6)
 	box.add_child(UI.label("Products", "Strong", 18))
-	box.add_child(UI.label("The crew makes one batch of each ticked product in turn, skipping any at their target.", "MutedLabel", 15, true))
+	box.add_child(UI.label("The crew makes one batch of each ticked product in turn, skipping any at their target or out of room. The yard holds %d of each." % sim.out_capacity(facility), "MutedLabel", 15, true))
 	var alternatives := []
 	var flow := HFlowContainer.new()
 	flow.add_theme_constant_override("h_separation", 8)
@@ -332,6 +338,58 @@ func _recipe_block(facility: Sim.Facility) -> void:
 		box.add_child(UI.label("\n".join(alternatives), "MutedLabel", 15, true))
 	card.add_child(box)
 	add_child(card)
+
+
+## Every good has a button, shown while there is some to spare. The ones that have filled
+## the warehouse come first.
+func _burn_block() -> void:
+	var card := UI.panel("Card")
+	var box := UI.vbox(6)
+	box.add_child(UI.label("Burn the extra", "Strong", 18))
+	box.add_child(UI.label("Tick a good to burn what’s above its stock target. The crew stops there, and never touches goods an order or workshop has asked for.", "MutedLabel", 15, true))
+	var flow := HFlowContainer.new()
+	flow.add_theme_constant_override("h_separation", 8)
+	flow.add_theme_constant_override("v_separation", 8)
+	var full := []
+	var rest := []
+	for item in sim.data.item_order:
+		(full if sim.store_room(item) <= 0 else rest).append(item)
+	for item in full + rest:
+		var button := UI.button("", "", "", UI.SMALL_TAP)
+		button.toggle_mode = true
+		button.add_theme_constant_override("icon_max_width", 22)
+		button.toggled.connect(_toggle_burn.bind(item))
+		var on := UI.box(UI.ENAMEL_DARK, 6, 10.0, UI.BRASS, 2)
+		button.add_theme_stylebox_override("pressed", on)
+		button.add_theme_stylebox_override("hover_pressed", on)
+		flow.add_child(button)
+		_burn_buttons[item] = button
+	box.add_child(flow)
+	_burn_empty = UI.label("Nothing is above its target. Lower a target in Stock to free some up.", "", 16, true)
+	box.add_child(_burn_empty)
+	card.add_child(box)
+	add_child(card)
+
+
+func _toggle_burn(on: bool, item: String) -> void:
+	game.command_feedback(sim.cmd_set_scrap(target, item, on))
+	update()
+
+
+func _update_burning(facility: Sim.Facility) -> void:
+	var shown := 0
+	for item in _burn_buttons:
+		var button: Button = _burn_buttons[item]
+		var ticked := facility.scrap.has(item)
+		var spare := sim.surplus(item)
+		button.visible = ticked or spare > 0
+		if not button.visible:
+			continue
+		shown += 1
+		button.text = "%s · %d" % [sim.data.items[item]["name"], spare]
+		button.icon = UI.icon("check" if ticked else "plus")
+		button.set_pressed_no_signal(ticked)
+	_burn_empty.visible = shown == 0
 
 
 func _priority_block() -> void:
@@ -401,9 +459,15 @@ func _toggle_deliveries(open: bool) -> void:
 
 func _update_register(facility: Sim.Facility) -> void:
 	var parts := []
-	for item in facility.made_items:
-		parts.append("%d %s" % [facility.made_items[item], Advisor.item_name(sim, item)])
+	var recycler: bool = sim.data.facilities[facility.type]["kind"] == "recycler"
+	var goods_here: Dictionary = facility.burned if recycler else facility.made_items
+	var count := 0
+	for item in goods_here:
+		count += int(goods_here[item])
+		parts.append("%d %s" % [goods_here[item], Advisor.item_name(sim, item)])
 	var summary := "%d made here since opening" % facility.produced
+	if recycler:
+		summary = "%d burned here for %s" % [count, UI.money(facility.salvage)]
 	if not parts.is_empty():
 		summary += "\n" + "  ·  ".join(parts)
 	_register.text = summary
@@ -529,15 +593,20 @@ func _update_facility() -> void:
 		var window := sim.stat_window()
 		# These slots total every product made here, including earlier recipes.
 		_busy.value = Advisor.utilisation(facility)
-		_output.text = "%d %s in the last %s · %d%% busy" % [made, "unit" if made == 1 else "units", _span(window), roundi(_busy.value * 100)]
+		var recycler: bool = sim.data.facilities[facility.type]["kind"] == "recycler"
+		_output.text = "%d %s%s in the last %s · %d%% busy" % [made, "unit" if made == 1 else "units", " burned" if recycler else "",
+			_span(window), roundi(_busy.value * 100)]
 		var parts := []
 		for item_id in facility.inbuf:
 			if facility.inbuf[item_id] > 0:
-				parts.append("%d %s waiting to be used" % [facility.inbuf[item_id], Advisor.item_name(sim, item_id)])
+				parts.append("%d %s waiting to be %s" % [facility.inbuf[item_id], Advisor.item_name(sim, item_id), "burned" if recycler else "used"])
 		for item_id in facility.outbuf:
 			if facility.outbuf[item_id] > 0:
-				parts.append("%d %s ready to collect" % [facility.outbuf[item_id], Advisor.item_name(sim, item_id)])
+				parts.append("%d %s ready to collect%s" % [facility.outbuf[item_id], Advisor.item_name(sim, item_id),
+					" (no room for more)" if sim.rack_full(facility, item_id) else ""])
 		_buffers.text = ", ".join(parts) + " in the yard." if not parts.is_empty() else "The yard is empty."
+	if _burn_empty:
+		_update_burning(facility)
 	for recipe in _recipe_buttons:
 		var button: Button = _recipe_buttons[recipe]
 		var enabled := facility.enabled.has(recipe) and not button.disabled

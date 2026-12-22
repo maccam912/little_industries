@@ -9,6 +9,7 @@ var _capacity: Label
 var _filter := -1
 var _step_size := 5
 var _empty: Label
+var _recycle: Button
 
 
 func save_ui_state() -> Dictionary:
@@ -72,6 +73,10 @@ func build() -> void:
 	add_child(_capacity)
 	_empty = UI.label("", "MutedLabel", 17, true)
 	add_child(_empty)
+	_recycle = UI.button("", "", "locate", UI.SMALL_TAP)
+	_recycle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_recycle.pressed.connect(_open_recycling)
+	add_child(_recycle)
 	for item in _items():
 		var card := UI.panel("Card")
 		var box := UI.vbox(4)
@@ -146,11 +151,16 @@ func update() -> void:
 			rates += "\nKeep %d back from standing orders" % reserve
 		var target: int = sim.targets.get(item, 0)
 		if target > sim.store_capacity():
-			rates += "\nAbove warehouse capacity. Extra stock can fill the yard."
+			rates += "\nAbove warehouse capacity. Extra stock waits in the workshop's yard."
 		row["rates"].text = rates
 		row["value"].text = str(target)
 		row["less"].disabled = target <= 0
 		row["more"].disabled = target >= Sim.MAX_TARGET
+	_recycle.visible = _filter == Filter.FULL and shown > 0 and sim.facility_unlocked("recycling_plant")
+	if _recycle.visible:
+		var plant := Advisor.recycling_plant(sim)
+		_recycle.text = "Burn the extra at the recycling plant" if plant else "Build a recycling plant to burn the extra"
+		_recycle.icon = UI.icon("locate" if plant else "build")
 	_empty.visible = shown == 0
 	if shown == 0:
 		match _filter:
@@ -158,6 +168,14 @@ func update() -> void:
 			Filter.FULL: _empty.text = "There's still room in the warehouse for every good."
 			Filter.RESERVED: _empty.text = "Tap a product in All goods to keep some back from standing orders."
 			_: _empty.text = "You'll find goods here as new workshops and recipes open."
+
+
+func _open_recycling() -> void:
+	var plant := Advisor.recycling_plant(sim)
+	if plant:
+		game.inspect_facility(plant.id, true)
+	else:
+		game.open_panel("build", "recycling_plant")
 
 
 func _step(item: String, direction: int) -> void:

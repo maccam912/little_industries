@@ -618,6 +618,39 @@
 					}
 				}
 			]
+		},
+		"recycling_plant": {
+			"name": "Recycling plant",
+			"blurb": "Burns goods you have too many of and pays a little for the scrap. Use it to clear a full warehouse or yard.",
+			"kind": "recycler",
+			"role": "mason",
+			"preferred_tile": [
+				21,
+				27
+			],
+			"cost": 260,
+			"materials": {
+				"blocks": 6,
+				"boards": 8
+			},
+			"recipes": [],
+			"burns": {
+				"batch": 5,
+				"seconds": 1.6,
+				"payout": 0.1
+			},
+			"requires": [
+				"chapter1"
+			],
+			"tiers": [
+				{
+					"name": "Brick incinerator",
+					"staff": 2,
+					"speed": 1,
+					"buffer": 0,
+					"effect": "Burns up to five goods at a time for about a tenth of their value."
+				}
+			]
 		}
 	},
 	"add_recipes": {

@@ -4,6 +4,7 @@ extends SceneTree
 
 const Sim = preload("res://scripts/sim/sim.gd")
 const Bot = preload("res://scripts/sim/bot.gd")
+const Advisor = preload("res://scripts/sim/advisor.gd")
 
 var _failures := 0
 
@@ -20,6 +21,7 @@ func _run() -> void:
 	_logistics()
 	_blocked_operator_haul()
 	_clear_own_output()
+	_full_rack()
 	_chapter()
 	if _failures == 0:
 		print("Simulation checks passed: save round trip, workshop rotation and chapter balance.")
@@ -260,7 +262,7 @@ func _clear_own_output() -> void:
 		"One operator immediately books their own full rack for storage ahead of input refills.")
 	for tick in 20:
 		sim.tick()
-	_expect(mill.progress > 0.0 and sim.stock["boards"] == 0 and sim.out_total(mill) == sim.out_capacity(mill) - load,
+	_expect(mill.progress > 0.0 and sim.stock["boards"] == 0 and mill.outbuf["boards"] == sim.out_capacity(mill) - load,
 		"The other sawyer starts the next batch while the boards are still on the road.")
 	for tick in 200:
 		sim.tick()
@@ -269,6 +271,49 @@ func _clear_own_output() -> void:
 	_expect(sim.stock["boards"] == load and sim.store_incoming.get("boards") == 0
 			and mill.reserved.get("boards") == 0 and sim._present_staff(mill) == 2,
 		"The sawyer delivers once and returns to the same bench.")
+
+
+## A surplus nobody can store must not hold up the other goods a shop makes.
+func _full_rack() -> void:
+	var sim := Sim.new()
+	sim.new_game(7)
+	sim.flags["chapter1"] = true
+	for order: Sim.Order in sim.orders.values():
+		order.active = false
+	for item in sim.targets:
+		sim.targets[item] = 0
+	var forge := sim._add_facility("forge", Vector2i(20, 24), 0)
+	forge.built = true
+	forge.enabled = ["billets", "tools"]
+	forge.inbuf = {"iron": 30, "boards": 10}
+	var room := sim.out_capacity(forge)
+	# The target outgrew the warehouse, so billets back up into the yard.
+	sim.cmd_set_target("billets", Sim.MAX_TARGET)
+	sim.cmd_set_target("tools", 4)
+	sim.stock["billets"] = sim.store_capacity()
+	forge.outbuf["billets"] = room
+	sim.cmd_set_staff(forge.id, 1)
+	_expect(_next_product(sim) == "tools", "A full rack of billets does not stop the smiths making tools.")
+	_expect(_next_product(sim) == "tools" and forge.outbuf["billets"] == room, "Billets lose their turn while they have nowhere to go.")
+	for tick in 5:
+		sim.tick()
+	_expect(forge.status == Sim.Status.OUTPUT_FULL and Advisor.explain(sim, forge)["item"] == "billets",
+		"With the tools made, the forge names the product it has no room for.")
+	sim.stock["billets"] = 0
+	_expect(_next_product(sim) == "billets", "Billets resume once their rack is cleared.")
+
+	# The waste from one product never stops the product itself.
+	var mill := sim._add_facility("flour_mill", Vector2i(26, 24), 0)
+	mill.built = true
+	mill.enabled = ["flour"]
+	mill.inbuf = {"wheat": 8}
+	mill.outbuf["bran"] = sim.out_capacity(mill)
+	sim.flags["chapter2"] = true
+	sim.cmd_set_target("billets", 0)
+	sim.cmd_set_target("flour", 4)
+	sim.stock["bran"] = sim.store_capacity()
+	sim.cmd_set_staff(mill.id, 1)
+	_expect(_next_product(sim) == "flour", "Bran nobody wants does not stop the flour.")
 
 
 func _chapter() -> void:

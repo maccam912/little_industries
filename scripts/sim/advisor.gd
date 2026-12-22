@@ -94,7 +94,9 @@ static func explain(sim: Sim, facility: Sim.Facility) -> Dictionary:
 		making = item_name(sim, sim.data.recipes[facility.recipe]["outputs"].keys()[0])
 	if facility.paused:
 		return {"headline": "Paused", "cause": "The crew is standing by.", "action": "Resume to start work again.", "tone": Tone.NOTE}
-	if facility.enabled.is_empty() and facility.progress <= 0.0 and facility.status != Sim.Status.UPGRADING:
+	if def["kind"] == "recycler" and facility.status != Sim.Status.NO_STAFF:
+		return _burning(sim, facility)
+	if def["kind"] != "recycler" and facility.enabled.is_empty() and facility.progress <= 0.0 and facility.status != Sim.Status.UPGRADING:
 		for recipe in def["recipes"]:
 			if sim.recipe_unlocked(recipe):
 				return {"headline": "No product selected", "cause": "All the recipes here are switched off.",
@@ -127,23 +129,29 @@ static func explain(sim: Sim, facility: Sim.Facility) -> Dictionary:
 			return {"headline": "No grown trees in reach", "cause": "The loggers have cut everything within reach. Saplings take about five minutes to grow.",
 				"action": "Build another camp beside untouched forest.", "tone": Tone.WARN}
 		Sim.Status.OUTPUT_FULL:
-			var pile := ""
-			for item in facility.outbuf:
-				if not def["products"].has(item):
-					continue
+			var pile: String = sim.data.recipes[facility.recipe]["outputs"].keys()[0] if facility.recipe != "" else ""
+			for item in sim.full_racks(facility):
+				pile = item
 				if facility.reserved.get(item, 0) > 0:
-					return {"headline": "Output yard full", "cause": "A worker is collecting %s." % item_name(sim, item),
+					return {"headline": "No room for more " + item_name(sim, item), "cause": "A worker is collecting %s." % item_name(sim, item),
 						"action": "", "item": item, "tone": Tone.NOTE}
-				if facility.outbuf[item] > facility.outbuf.get(pile, 0):
-					pile = item
+			var headline := "No room for more " + item_name(sim, pile) if pile != "" else "Output yard full"
 			var cause := "The crew needs room to set down the next batch."
 			var action := "The crew can haul finished goods while they wait."
 			if pile != "" and sim.store_room(pile) <= 0 and sim.siding_room(facility, pile) <= 0:
-				cause = "The warehouse has no room left for %s." % item_name(sim, pile)
-				action = "Take an order that uses this stock."
-				if sim.store().tier < sim.data.facilities[sim.store().type]["tiers"].size():
-					action += " You can also upgrade the warehouse."
-			return {"headline": "Output yard full", "cause": cause, "action": action, "item": pile, "tone": Tone.NOTE}
+				cause = "The warehouse and this yard are both full of %s." % item_name(sim, pile)
+				action = "Lower its target in Stock, or take an order that uses it."
+				var info := {"headline": headline, "cause": cause, "action": action, "item": pile, "tone": Tone.NOTE}
+				var plant := recycling_plant(sim)
+				if plant:
+					info["action"] += " The recycling plant can burn whatever is above the target."
+					info["supplier"] = plant.id
+				elif sim.facility_unlocked("recycling_plant"):
+					info["action"] += " A recycling plant can burn whatever is above the target."
+				elif sim.store().tier < sim.data.facilities[sim.store().type]["tiers"].size():
+					info["action"] += " You can also upgrade the warehouse."
+				return info
+			return {"headline": headline, "cause": cause, "action": action, "item": pile, "tone": Tone.NOTE}
 		Sim.Status.WAIT_INPUT:
 			var item := facility.wait_item
 			var name := item_name(sim, item)
@@ -172,6 +180,33 @@ static func explain(sim: Sim, facility: Sim.Facility) -> Dictionary:
 					"action": action if stopped else "", "tone": delivery_tone}
 			return _supply_advice(sim, facility, item)
 	return {"headline": "", "cause": "", "action": "", "tone": Tone.NOTE}
+
+
+## The first recycling plant ready for work, or null.
+static func recycling_plant(sim: Sim) -> Sim.Facility:
+	for facility: Sim.Facility in sim.facilities.values():
+		if facility.built and sim.data.facilities[facility.type]["kind"] == "recycler":
+			return facility
+	return null
+
+
+static func _burning(sim: Sim, facility: Sim.Facility) -> Dictionary:
+	if facility.status == Sim.Status.WORKING:
+		var left: int = facility.inbuf.get(facility.fire["item"], 0)
+		return {"headline": "Burning " + item_name(sim, facility.fire["item"]),
+			"cause": "%d on the fire%s." % [facility.fire["qty"], " and %d waiting" % left if left > 0 else ""],
+			"action": "", "tone": Tone.GOOD}
+	if facility.status == Sim.Status.STAFF_AWAY:
+		for item in facility.incoming:
+			if facility.incoming[item] > 0:
+				return {"headline": "Fetching " + item_name(sim, item), "cause": "The crew is out collecting the next load.",
+					"action": "", "tone": Tone.GOOD}
+		return {"headline": "Crew on the way", "cause": "The crew will start once they reach the fire.", "action": "", "tone": Tone.NOTE}
+	if not facility.scrap.is_empty():
+		return {"headline": "Collecting %s next" % item_name(sim, facility.scrap[0]), "cause": "The crew fetches the goods, then burns them.",
+			"action": "", "tone": Tone.NOTE}
+	return {"headline": "Nothing to burn", "cause": "The crew can lend a hand elsewhere.",
+		"action": "Tick a good below to clear the extra.", "tone": Tone.NOTE}
 
 
 ## Prefer a working supplier. If none can run, point at the specific shop to fix.

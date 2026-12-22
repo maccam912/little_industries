@@ -95,6 +95,9 @@ func _wanted_count(type: String) -> int:
 			return 2 if sim.count_facilities("workshop") > 0 else 1
 		"sawmill":
 			return 2 if sim.flags.has("framing") or (sim.workers.size() >= 12 and sim.target_shortfall("boards") > 40) else 1
+		"recycling_plant":
+			# The bot never raises its targets, so it has no surplus worth burning.
+			return 0
 	return 1
 
 

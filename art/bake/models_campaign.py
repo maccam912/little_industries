@@ -227,6 +227,38 @@ def drawing_office(root, t):
     cyl(root, 0.07, 0.21, (0.83, 0.34, 0.63), "brass", top=0.10)
 
 
+def recycling_plant(root, t):
+    # A square firebox under an iron charging hopper, with one tall banded stack.
+    box(root, (1.30, 1.08, 0.74), (0.52, -0.62, 0), ("brick", "brick"))
+    box(root, (1.42, 1.20, 0.09), (0.52, -0.62, 0.74), "stone_dark")
+    cyl(root, 0.27, 0.46, (0.22, -0.56, 0.83), "iron_light", top=0.56, segments=4, rot=45, smooth=False)
+    cyl(root, 0.50, 0.012, (0.22, -0.56, 1.285), "soot", segments=4, rot=45, smooth=False)
+    box(root, (0.42, 0.42, 1.42), (0.92, -0.84, 0.83), ("brick", "brick"))
+    for z in (1.16, 1.68):
+        box(root, (0.46, 0.46, 0.05), (0.92, -0.84, z), "iron")
+    box(root, (0.54, 0.54, 0.10), (0.92, -0.84, 2.25), "stone_light")
+    box(root, (0.30, 0.30, 0.012), (0.92, -0.84, 2.35), "soot")
+    # The stoking mouth glows over a tray of raked ash.
+    box(root, (0.52, 0.09, 0.42), (0.50, -0.07, 0.10), "iron", bevel=0.05)
+    box(root, (0.38, 0.09, 0.28), (0.50, -0.045, 0.16), "soot", bevel=0.05)
+    box(root, (0.30, 0.09, 0.12), (0.50, -0.03, 0.17), ("mustard", "plain", 1.4), bevel=0.03)
+    box(root, (0.66, 0.40, 0.07), (0.50, 0.24, 0), "iron_light")
+    sphere(root, 0.24, (0.50, 0.24, 0.04), "stone_light", squash=0.42, segments=12, rings=6)
+    # Open sorting shed, with a bay each for timber, castings and barrels.
+    for x in (-1.24, -0.32):
+        for y in (-1.10, 0.10):
+            box(root, (0.09, 0.09, 0.92), (x, y, 0), "timber_dark")
+    roof(root, (1.02, 1.28), (-0.78, -0.50, 0.92), ("roof_moss", "shingles"), 0.24, rot=90, overhang=0.09)
+    box(root, (1.02, 0.07, 0.62), (-0.78, -1.10, 0), ("timber_gray", "planks_h"))
+    for y in (-0.70, -0.30):
+        box(root, (0.88, 0.05, 0.34), (-0.80, y, 0), ("timber_gray", "planks_h"))
+    board_stack(root, (-0.80, -0.90, 0), count=2, layers=4, length=0.76, mat="timber_pale")
+    wheel(root, -0.98, -0.54, 0.22, 0.20, "roof_red")
+    box(root, (0.26, 0.20, 0.17), (-0.60, -0.50, 0), "iron_light", rot=18)
+    barrel(root, (-1.00, -0.08, 0), 0.14, 0.34)
+    crate(root, (-0.62, -0.06, 0), 0.27, rot=12)
+
+
 def build_facility(parent, kind, tier):
     root = group(parent)
     globals()[kind](root, tier)
@@ -252,7 +284,10 @@ FACILITIES = (
     "boiler_shop",
     "engine_works",
     "drawing_office",
+    "recycling_plant",
 )
+# These have a single tier and never change shape.
+SINGLE_TIER = ("drawing_office", "recycling_plant")
 
 
 def add_assets(add, quarter, eight):
@@ -306,7 +341,7 @@ def add_assets(add, quarter, eight):
             zoom=1.9,
         )
     for kind in FACILITIES:
-        for tier in range(1, 2 if kind == "drawing_office" else 4):
+        for tier in range(1, 2 if kind in SINGLE_TIER else 4):
             add(
                 f"{kind}_t{tier}", lambda r, k=kind, t=tier: build_facility(r, k, t), quarter, (520, 480, 312)
             )

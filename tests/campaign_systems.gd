@@ -20,6 +20,7 @@ func _initialize() -> void:
 	_workshop_feed()
 	_change_shift()
 	_unused_materials()
+	_recycling()
 	_forest_reservations()
 	_workshop_advice()
 	_roster_names()
@@ -34,7 +35,7 @@ func _initialize() -> void:
 	_building_supplies()
 	_older_depot()
 	if failures == 0:
-		print("Campaign checks passed: catalogue, sprites, freight, motor retrofits, engine commissioning, growing customers, telegrams and older depots.")
+		print("Campaign checks passed: catalogue, sprites, freight, recycling, motor retrofits, engine commissioning, growing customers, telegrams and older depots.")
 	quit(1 if failures else 0)
 
 
@@ -426,6 +427,102 @@ func _unused_materials() -> void:
 		"Haulers can supply a new build from the old bench without creating stock.")
 
 
+func _total(sim: Sim, item: String) -> int:
+	var total: int = sim.stock.get(item, 0)
+	for facility: Sim.Facility in sim.facilities.values():
+		total += facility.inbuf.get(item, 0) + facility.outbuf.get(item, 0)
+		if facility.fire.get("item") == item:
+			total += facility.fire["qty"]
+	for worker: Sim.Worker in sim.workers:
+		if worker.carry_item == item:
+			total += worker.carry_qty
+	return total
+
+
+## A chapter 2 depot with a finished recycling plant and no orders or stock targets.
+func _recycling_depot() -> Sim:
+	var sim := Sim.new()
+	sim.new_game()
+	sim.flags["chapter1"] = true
+	for order: Sim.Order in sim.orders.values():
+		order.active = false
+	for item in sim.targets:
+		sim.targets[item] = 0
+	var tile: Array = sim.data.facilities["recycling_plant"]["preferred_tile"]
+	sim.money = 1000
+	var id := sim.cmd_place("recycling_plant", Vector2i(tile[0], tile[1]), 0)
+	_expect(id != 0, "The recycling plant fits its suggested place.")
+	sim._complete_site(sim.sites[sim.facilities[id].site])
+	sim.cmd_set_staff(id, 2)
+	return sim
+
+
+func _recycling() -> void:
+	var sim := _recycling_depot()
+	var plant: Sim.Facility = Advisor.recycling_plant(sim)
+	var forge := sim._add_facility("forge", Vector2i(17, 27), 0)
+	forge.built = true
+	var room := sim.out_capacity(forge)
+	sim.stock["billets"] = sim.store_capacity()
+	forge.outbuf["billets"] = room
+	var all := sim.store_capacity() + room
+	sim.cmd_set_target("billets", Sim.MAX_TARGET)
+	sim.tick()
+	_expect(not sim.cmd_set_scrap(plant.id, "billets", true), "Goods below their target can't be burned.")
+	sim.cmd_set_target("billets", 6)
+	_expect(sim.surplus("billets") == all - 6 and sim.cmd_set_scrap(plant.id, "billets", true), "Lowering a target frees the rest.")
+	# A building site asks for some of the same goods while they burn.
+	var site := sim._add_site("build", Vector2(25, 28), {"billets": 10}, 1000000.0)
+	var money := sim.money
+	var least := all
+	var saved := {}
+	for tick in 6000:
+		sim.tick()
+		least = mini(least, _total(sim, "billets") + site.delivered.get("billets", 0))
+		if saved.is_empty() and plant.incoming.get("billets", 0) > 0 and not plant.fire.is_empty():
+			saved = sim.save_state()
+		if plant.scrap.is_empty() and plant.fire.is_empty():
+			break
+	_expect(least == 16 and site.delivered.get("billets") == 10, "The plant leaves the target and the builders' share, not %d." % least)
+	_expect(plant.scrap.is_empty() and plant.burned == {"billets": all - 16}, "A cleared good comes off the list.")
+	_expect(forge.outbuf["billets"] < room and sim.store_room("billets") > 0, "The yard and warehouse have room again.")
+	var worth: int = (all - 16) * int(sim.data.items["billets"]["value"])
+	_expect(sim.money - money == plant.salvage and plant.salvage > 0 and plant.salvage < worth * 0.15, "Scrap pays a little, never close to a sale.")
+	for tick in 60:
+		sim.tick()
+	_expect(plant.status == Sim.Status.TARGET_MET and not Advisor.has_stalled(plant), "An idle plant raises no alarm.")
+
+	var restored := Sim.new()
+	_expect(not saved.is_empty() and restored.load_state(saved), "A depot saves with goods on the way to the fire.")
+	var again: Sim.Facility = restored.facilities[plant.id]
+	for tick in 6000:
+		restored.tick()
+		if again.scrap.is_empty() and again.fire.is_empty():
+			break
+	_expect(again.burned == {"billets": all - 16}, "The restored plant burns the same goods once.")
+
+	# Changing your mind returns whatever is still waiting by the fire.
+	sim.stock["boards"] = 40
+	sim.tick()
+	sim.cmd_set_scrap(plant.id, "boards", true)
+	for tick in 1200:
+		sim.tick()
+		if plant.inbuf.get("boards", 0) > 0:
+			break
+	_expect(plant.inbuf.get("boards", 0) > 0, "The crew brings boards to the fire.")
+	var kept := _total(sim, "boards") - int(plant.fire.get("qty", 0))
+	sim.cmd_set_scrap(plant.id, "boards", false)
+	for tick in 1200:
+		sim.tick()
+	_expect(sim.stock["boards"] == kept and plant.inbuf.get("boards", 0) == 0, "Unticked boards go back to the warehouse.")
+	sim.cmd_set_staff(plant.id, 0)
+	_expect(not Advisor.has_stalled(plant), "An empty plant with nothing ticked raises no alarm.")
+	sim.cmd_set_scrap(plant.id, "boards", true)
+	for tick in 60:
+		sim.tick()
+	_expect(plant.status == Sim.Status.NO_STAFF and Advisor.has_stalled(plant), "Ticked goods without a crew ask for one.")
+
+
 func _forest_reservations() -> void:
 	var sim := Sim.new()
 	sim.new_game()
@@ -466,8 +563,8 @@ func _workshop_advice() -> void:
 	_expect(Advisor.explain(sim, shop)["cause"].contains("no crew"), "An empty bench calls for a worker, not another mill.")
 	second.status = Sim.Status.OUTPUT_FULL
 	second.blocked_for = 20.0
-	second.recipe = "boards"
-	second.outbuf = {"firewood": 16}
+	second.recipe = "firewood"
+	second.outbuf = {"boards": 4, "firewood": 16}
 	sim.store().tier = 3
 	sim.stock["firewood"] = sim.store_capacity()
 	advice = Advisor.explain(sim, second)

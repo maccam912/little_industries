@@ -70,6 +70,7 @@ func _exercise(viewport_size: Vector2i) -> void:
 	_expect(sim.priority_order == "", "The dispatcher can release wagon space.")
 	await _dispatch(game, sim, orientation)
 	await _customers(game, sim, orientation)
+	await _recycling(game, sim, orientation)
 	for chapter in range(2, 5):
 		sim.flags["chapter%d" % chapter] = true
 	sim.flags["engine"] = true
@@ -183,6 +184,58 @@ func _dispatch(game: Control, sim: Sim, orientation: String) -> void:
 	game.open_panel("valley")
 	_press(game._sheet_content, "Branch freight")
 	_expect(game.panel_name == "railway" and game._sheet_content._timetable.text.contains("0:10"), "The valley gives the branch's first departure time.")
+
+
+func _recycling(game: Control, sim: Sim, orientation: String) -> void:
+	var forge := sim._add_facility("forge", Vector2i(17, 27), 0)
+	forge.built = true
+	forge.enabled = ["billets"]
+	forge.recipe = "billets"
+	forge.status = Sim.Status.OUTPUT_FULL
+	forge.outbuf["billets"] = sim.out_capacity(forge)
+	sim.stock["billets"] = sim.store_capacity()
+	sim.cmd_set_target("billets", Sim.MAX_TARGET)
+	sim._refresh_demand()
+	game.open_panel("stock")
+	game._sheet_content._select_filter(2)
+	_press(game._sheet_content, "Build a recycling plant to burn the extra")
+	_expect(game.panel_name == "build" and game.panel_arg == "recycling_plant", "A full warehouse points to the recycling plant.")
+	var plant := sim._add_facility("recycling_plant", Vector2i(21, 23), 0)
+	plant.built = true
+	game.inspect_facility(forge.id)
+	await _check_sheet(game, orientation + "-full-yard")
+	_press(game._sheet_content, "Visit Recycling plant")
+	_expect(game.panel_arg == plant.id, "A blocked yard leads to the recycling plant.")
+	var panel: Control = game._sheet_content
+	_expect(not panel._burn_buttons["billets"].visible, "Goods below their target aren't offered to the fire.")
+	sim.cmd_set_target("billets", 4)
+	panel.update()
+	var extra := sim.store_capacity() + sim.out_capacity(forge) - 4
+	_expect(panel._burn_buttons["billets"].visible, "Goods above their target can be burned.")
+	for item in ["boards", "blocks", "tools", "fasteners"]:
+		sim.stock[item] = 40
+	sim._refresh_demand()
+	panel._burn_buttons["billets"].button_pressed = true
+	_expect(plant.scrap == ["billets"] and panel._burn_buttons["billets"].text == "Iron billets · %d" % extra, "Ticking a good sends the crew for the extra.")
+	plant.burned = {"tools": 5, "billets": 15}
+	plant.salvage = 75
+	plant.fire = {"item": "billets", "qty": 5}
+	plant.inbuf = {"billets": 3}
+	plant.status = Sim.Status.WORKING
+	plant.progress = 0.4
+	panel.update()
+	_expect(panel._register.text.contains("20 burned here for $75"), "The register records what was burned.")
+	await _check_sheet(game, orientation + "-recycling")
+	panel._burn_buttons["billets"].button_pressed = false
+	_expect(plant.scrap.is_empty() and plant.outbuf.get("billets") == 3, "Unticking a good hands back what is waiting.")
+	game.open_panel("stock")
+	game._sheet_content._select_filter(2)
+	await _check_sheet(game, orientation + "-full-goods")
+	_press(game._sheet_content, "Burn the extra at the recycling plant")
+	_expect(game.panel_arg == plant.id, "The stock book opens the plant.")
+	game.close_panel()
+	sim.cmd_demolish(plant.id)
+	sim.cmd_demolish(forge.id)
 
 
 func _customers(game: Control, sim: Sim, orientation: String) -> void:

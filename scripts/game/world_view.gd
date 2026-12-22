@@ -1332,7 +1332,7 @@ func _work_effect(event: Dictionary) -> void:
 		"sawmill", "workshop", "framing":
 			_puffs.add(Iso.project(pos + Vector2(0, -0.4), view, 0.35), Color(0.86, 0.74, 0.52, 0.9), 2.2,
 				Vector2(_rng.randf_range(-16, 16), -16), 0.6, 60.0)
-		"kiln", "furnace", "forge", "rolling_mill", "glassworks", "boiler_shop":
+		"kiln", "furnace", "forge", "rolling_mill", "glassworks", "boiler_shop", "recycling_plant":
 			for i in 3:
 				_puffs.add(Iso.project(pos, view, 0.41), Color("#eca463"), 1.6, Vector2(_rng.randf_range(-20, 20), -19), 0.38, 72.0)
 		"flour_mill", "bakery", "weaving_shed":
@@ -1371,6 +1371,7 @@ func _ambient(delta: float) -> void:
 			"glassworks": outlet = Vector3(.72, -.43, 1.70)
 			"forge": outlet = Vector3(.51, -.76, 2.07)
 			"bakery": outlet = Vector3(.59, -.50, 1.70)
+			"recycling_plant": outlet = Vector3(.92, -.84, 2.37)
 			"sawmill", "workshop", "quarry", "stoneyard", "framing", "forestry":
 				if facility.tier < 2:
 					continue

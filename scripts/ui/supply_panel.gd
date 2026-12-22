@@ -296,6 +296,8 @@ func update() -> void:
 			if not enabled: detail += " This recipe is switched off."
 		elif facility.built and not enabled:
 			detail = "This recipe is switched off here."
+		if running_other and enabled and sim.rack_full(facility, item):
+			detail += "\nThis yard has no room for more %s." % Advisor.item_name(sim, item)
 		if enabled and facility.status == Sim.Status.WAIT_INPUT and facility.wait_item != "" and sim.data.recipes.has(facility.recipe):
 			var ingredient := facility.wait_item
 			var delivery := _cargo(ingredient, facility.id)

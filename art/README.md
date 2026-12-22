@@ -27,7 +27,7 @@ Set `PYTHON_BIN` to a Python installation containing these packages when needed.
 | --- | --- |
 | `bake/lib.py` | Camera, lights, palette, materials and modelling helpers |
 | `bake/models_buildings.py` | Facilities at three tiers, station, platform, track, cottages, hall, bridge stages, sites |
-| `bake/models_campaign.py` | Eighteen workshop families, regional construction, branch train, motor retrofits and locomotive assembly stages |
+| `bake/models_campaign.py` | Nineteen workshop families, regional construction, branch train, motor retrofits and locomotive assembly stages |
 | `bake/models_freight.py` | Regional products, from ore and empty spools to finished motors, boilers and cabs |
 | `bake/models_nature.py` | Spruce, broadleaf, saplings, stumps, bushes, rocks |
 | `bake/models_people.py` | Workers by role and pose, handcarts, locomotive and wagon |
@@ -70,7 +70,9 @@ Set `PYTHON_BIN` to a Python installation containing these packages when needed.
   (`frontp`, `frontn`) sort at their own ground depths, 0.6 tiles to either side of the
   centre. The completed span matches the land track's sleeper and rail heights.
 
-The later workshops all occupy 3 × 3 tiles. Their material yards face +y. The depot-built
+The later workshops all occupy 3 × 3 tiles. Their material yards face +y. The recycling
+plant's fire door and ash tray also face +y, with its stack at the back on +x and the open
+sorting shed on −x. It has a single tier, like the drawing office. The depot-built
 locomotive and the mine shunter face +x, and the assembly bay turns the same locomotive
 model to match the shed rails. Regional landmarks stand 1.5 tiles behind their workers’
 delivery point. The east-bank siding, town market and hydroelectric powerhouse grow

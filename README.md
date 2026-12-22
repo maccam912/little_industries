@@ -22,6 +22,7 @@ Every worker in the valley is simulated and drawn doing their actual job: fellin
 - Choose a building in **Build**. Drag the map to move the footprint and turn the building to face its entrance toward the yard. Cancel to return to your previous view.
 - Tap a building or its shortage bubble to see what it needs. Follow a missing ingredient to its supplier, then use Back to return to the original workshop.
 - **Production** can show just the shops that are held up, paused, short of workers or under construction. **Stock** helps you find shortages, full stores and freight reserves.
+- Every product has its own space in a workshop's yard, so a good that has backed up never stops the others. To clear a surplus, lower its target in **Stock** and tick it at a recycling plant, which opens with the Iron Hills. The crew burns only what's above the target and earns about a tenth of its value.
 - Tap the crew at the top to hire someone or follow a worker on their rounds. Drag the map to stop following.
 - Open **Orders** to see what will go on the next train. You can pause a special delivery and pick up where you left off.
 - Fill a standing order in full often enough and the customer offers better terms: a bigger order or a better price. Pick whichever suits your benches and wagons.

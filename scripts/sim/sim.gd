@@ -90,6 +90,11 @@ class Facility:
 	var made := []
 	var trip := 6.0
 	var starved := false
+	## A recycling plant's ticked goods, the batch on the fire, and what it has burned and earned.
+	var scrap := []
+	var fire := {}
+	var burned := {}
+	var salvage := 0
 
 
 class Worker:
@@ -1113,11 +1118,27 @@ func wanted(item: String) -> bool:
 
 ## How many more units the workshops need to make for open requests and the stock target.
 func target_shortfall(item: String) -> int:
+	return maxi(int(targets.get(item, 0)) + demand(item) - _supply(item), 0)
+
+
+func _supply(item: String) -> int:
 	var supply: int = _available.get(item, 0)
 	if item == "crates":
 		# Boxes on the orchard side of the bridge are committed to the next crop.
 		supply -= siding_stock.get(item, 0) + branch_cargo.get(item, 0)
-	return maxi(int(targets.get(item, 0)) + demand(item) - supply, 0)
+	return supply
+
+
+## Units nobody has a use for: beyond the stock target, the freight reserve and every open request.
+func surplus(item: String) -> int:
+	var spare := _supply(item) - demand(item) - maxi(int(targets.get(item, 0)), int(export_reserve.get(item, 0)))
+	for worker: Worker in workers:
+		var job := worker.job
+		# A booked load still counts as stock until the hauler picks it up.
+		if (job.get("kind") == "haul" and job["item"] == item and job["phase"] == 0
+				and job["src"][0] in ["store", "out", "siding"] and not job["dst"][0] in ["store", "siding"]):
+			spare -= job["qty"]
+	return maxi(spare, 0)
 
 
 func recipe_unlocked(recipe: String) -> bool:
@@ -1148,7 +1169,7 @@ func _release_unused_inputs(facility: Facility) -> void:
 		var count: int = facility.inbuf[item]
 		if count <= 0:
 			continue
-		var needed := false
+		var needed := facility.scrap.has(item)
 		for recipe in facility.enabled:
 			if data.recipes[recipe]["inputs"].has(item):
 				needed = true
@@ -1171,9 +1192,12 @@ func _inputs_obtainable(facility: Facility, recipe: Dictionary) -> bool:
 	return true
 
 
+## Take the next recipe due that makes something wanted, has room for it and can get its
+## materials. A product with a full rack loses its turn, so it never holds up the others.
 func _choose_recipe(facility: Facility) -> void:
 	var recipes: Array = data.facilities[facility.type]["recipes"]
 	var start := recipes.find(facility.last_completed_recipe) + 1
+	var best := -1
 	facility.recipe = ""
 	for offset in recipes.size():
 		var recipe_id: String = recipes[(start + offset) % recipes.size()]
@@ -1187,11 +1211,14 @@ func _choose_recipe(facility: Facility) -> void:
 				break
 		if not requested:
 			continue
-		# If every recipe is short of materials, request inputs for the first one due.
-		if facility.recipe == "":
+		# If every recipe is held up, request inputs for the first one due that has room.
+		var rank := 0
+		if _has_room(facility, recipe):
+			rank = 2 if _inputs_obtainable(facility, recipe) else 1
+		if rank > best:
+			best = rank
 			facility.recipe = recipe_id
-		if _inputs_obtainable(facility, recipe):
-			facility.recipe = recipe_id
+		if rank == 2:
 			return
 
 
@@ -1201,18 +1228,34 @@ func _stat(facility: Facility, kind: int) -> void:
 	facility.times[kind][stat_slot] += DT
 
 
-func out_total(facility: Facility) -> int:
-	var total := 0
-	# Unused ingredients awaiting pickup don't occupy finished product racks.
-	var products: Dictionary = data.facilities[facility.type]["products"]
-	for item in facility.outbuf:
-		if products.has(item):
-			total += facility.outbuf[item]
-	return total
-
-
+## Every product has a rack of its own in the output yard, and each holds this many.
 func out_capacity(facility: Facility) -> int:
 	return int(tier_def(facility).get("buffer", 12))
+
+
+## Unused ingredients awaiting pickup don't occupy finished product racks.
+func rack_full(facility: Facility, item: String) -> bool:
+	return (data.facilities[facility.type]["products"].has(item)
+			and int(facility.outbuf.get(item, 0)) >= out_capacity(facility))
+
+
+## Whether a batch has somewhere to put a product the valley wants. By-products and
+## returned containers stack beside the racks and never stop the main line.
+func _has_room(facility: Facility, recipe: Dictionary) -> bool:
+	for item in recipe["outputs"]:
+		if wanted(item) and not rack_full(facility, item):
+			return true
+	return false
+
+
+## Full racks worth clearing: the ones holding up wanted goods, or any at all once the
+## crew has met its targets.
+func full_racks(facility: Facility) -> Array:
+	var racks := []
+	for item in facility.outbuf:
+		if rack_full(facility, item) and (facility.status == Status.TARGET_MET or wanted(item)):
+			racks.append(item)
+	return racks
 
 
 func _present_staff(facility: Facility) -> int:
@@ -1241,6 +1284,9 @@ func _tick_facility(facility: Facility) -> void:
 		facility.blocked_for += DT
 		_stat(facility, Stat.IDLE)
 		return
+	if def["kind"] == "recycler":
+		_tick_recycler(facility, def["burns"])
+		return
 	if facility.progress <= 0.0:
 		_choose_recipe(facility)
 	if facility.recipe == "":
@@ -1255,7 +1301,7 @@ func _tick_facility(facility: Facility) -> void:
 		return
 	var recipe: Dictionary = data.recipes[facility.recipe]
 	if def["kind"] == "gather":
-		if out_total(facility) >= out_capacity(facility):
+		if not _has_room(facility, recipe):
 			facility.status = Status.OUTPUT_FULL
 			facility.blocked_for += DT
 			_stat(facility, Stat.OUTPUT)
@@ -1269,7 +1315,11 @@ func _tick_facility(facility: Facility) -> void:
 			_stat(facility, Stat.WORK)
 		return
 	if facility.progress <= 0.0:
-		var reused := 0
+		if not _has_room(facility, recipe):
+			facility.status = Status.OUTPUT_FULL
+			facility.blocked_for += DT
+			_stat(facility, Stat.OUTPUT)
+			return
 		for item in recipe["inputs"]:
 			var short := maxi(int(recipe["inputs"][item]) - int(facility.inbuf.get(item, 0)), 0)
 			if short > _yard_stock(facility, item):
@@ -1281,12 +1331,6 @@ func _tick_facility(facility: Facility) -> void:
 				facility.input_wait_for += DT
 				_stat(facility, Stat.INPUT)
 				return
-			reused += short
-		if out_total(facility) - reused >= out_capacity(facility):
-			facility.status = Status.OUTPUT_FULL
-			facility.blocked_for += DT
-			_stat(facility, Stat.OUTPUT)
-			return
 	var present := _present_staff(facility)
 	if present == 0:
 		facility.status = Status.STAFF_AWAY
@@ -1319,6 +1363,75 @@ func _tick_facility(facility: Facility) -> void:
 		# manufacturing history and do not count as newly produced joinery.
 		for item in recipe.get("returns", {}):
 			facility.outbuf[item] = facility.outbuf.get(item, 0) + recipe["returns"][item]
+
+
+## Burn the ticked goods a batch at a time. The crew brings them in between batches, and
+## each good comes off the list once only the stock the valley wants is left.
+func _tick_recycler(facility: Facility, burns: Dictionary) -> void:
+	for item in facility.scrap.duplicate():
+		if surplus(item) <= 0 and facility.inbuf.get(item, 0) <= 0 and facility.incoming.get(item, 0) <= 0:
+			facility.scrap.erase(item)
+			events.append({"type": "burn_done", "facility": facility.id, "item": item})
+	var next := ""
+	for item in facility.inbuf:
+		if facility.inbuf[item] > 0:
+			next = item
+			break
+	if facility.fire.is_empty() and next == "":
+		if facility.staff.is_empty() and not facility.scrap.is_empty():
+			facility.status = Status.NO_STAFF
+			facility.blocked_for += DT
+			_stat(facility, Stat.STAFF)
+		elif _count_values(facility.incoming) > 0:
+			facility.status = Status.STAFF_AWAY
+			facility.blocked_for = 0.0
+			_stat(facility, Stat.STAFF)
+		else:
+			facility.status = Status.TARGET_MET
+			facility.blocked_for += DT
+			_stat(facility, Stat.IDLE)
+		return
+	if facility.staff.is_empty():
+		facility.status = Status.NO_STAFF
+		facility.blocked_for += DT
+		_stat(facility, Stat.STAFF)
+		return
+	var present := _present_staff(facility)
+	if present == 0:
+		facility.status = Status.STAFF_AWAY
+		facility.blocked_for = 0.0
+		_stat(facility, Stat.STAFF)
+		return
+	if facility.fire.is_empty():
+		var load := mini(facility.inbuf[next], int(burns["batch"]))
+		facility.inbuf[next] -= load
+		facility.fire = {"item": next, "qty": load}
+		facility.progress = 0.0
+		_count(used_ring, next, load)
+	facility.status = Status.WORKING
+	facility.blocked_for = 0.0
+	_stat(facility, Stat.WORK)
+	var qty: int = facility.fire["qty"]
+	facility.progress += DT * operating_speed(facility) * present / (qty * float(burns["seconds"]))
+	if facility.progress < 1.0:
+		return
+	var item: String = facility.fire["item"]
+	var pay := maxi(1, roundi(int(data.items[item]["value"]) * qty * float(burns["payout"])))
+	facility.progress = 0.0
+	facility.fire = {}
+	facility.made[stat_slot] += qty
+	facility.burned[item] = facility.burned.get(item, 0) + qty
+	facility.salvage += pay
+	money += pay
+	earned_total += pay
+	events.append({"type": "burned", "facility": facility.id, "item": item, "qty": qty, "pay": pay, "pos": facility_center(facility)})
+
+
+static func _count_values(buffer: Dictionary) -> int:
+	var total := 0
+	for item in buffer:
+		total += int(buffer[item])
+	return total
 
 
 func _produce(facility: Facility, item: String, amount: int) -> void:
@@ -1544,30 +1657,69 @@ func _tick_worker(worker: Worker) -> void:
 		worker.dir = (WorldGen.CAMPFIRE - worker.pos).normalized()
 
 
-func _clears_output(job: Dictionary, facility: Facility) -> bool:
-	return job.get("src") == ["out", facility.id] and data.facilities[facility.type]["products"].has(job["item"])
+func _clears_rack(job: Dictionary, facility: Facility, racks: Array) -> bool:
+	return job.get("src") == ["out", facility.id] and racks.has(job["item"])
+
+
+## The next load of ticked goods for a recycling plant. Its own crew does the fetching, so
+## clearing out a surplus never takes haulers away from the workshops.
+func _scrap_errand(worker: Worker, facility: Facility) -> Dictionary:
+	if facility.paused or facility.scrap.is_empty():
+		return {}
+	var waiting := _count_values(facility.inbuf)
+	if waiting + _count_values(facility.incoming) >= 2 * int(data.facilities[facility.type]["burns"]["batch"]):
+		return {}
+	if waiting > 0 or not facility.fire.is_empty():
+		# Somebody has to stay and feed the fire.
+		var tended := false
+		for id in facility.staff:
+			var other := worker_by_id(id)
+			tended = tended or (other != worker and other.at_post and other.job.is_empty())
+		if not tended:
+			return {}
+	# Another hauler may have picked up a load since the start of this tick.
+	_compute_demand()
+	_requests()
+	for item in facility.scrap:
+		var spare := surplus(item)
+		if spare <= 0:
+			continue
+		var source := _best_source(item, access_pos(facility), worker.pos, facility.id)
+		if not source.is_empty() and source["avail"] > 0:
+			return {"kind": "haul", "item": item, "qty": mini(mini(source["avail"], spare), carry_capacity()),
+				"src": source["src"], "dst": ["in", facility.id], "phase": 0}
+	return {}
 
 
 func _operator_errand(worker: Worker, facility: Facility) -> Dictionary:
-	if facility.status not in [Status.OUTPUT_FULL, Status.WAIT_INPUT, Status.TARGET_MET]:
+	var recycler: bool = data.facilities[facility.type]["kind"] == "recycler"
+	if not recycler and facility.status not in [Status.OUTPUT_FULL, Status.WAIT_INPUT, Status.TARGET_MET]:
 		return {}
 	worker.think -= DT
 	if worker.think > 0.0:
 		return {}
-	# A stock target or missing input can mask a full yard. Check the actual
-	# racks, since another worker may also have picked up a load this tick.
-	var remaining := out_total(facility)
-	var capacity := out_capacity(facility)
-	if remaining >= capacity:
+	if recycler:
 		worker.think = 0.6
+		var load := _scrap_errand(worker, facility)
+		if not load.is_empty():
+			return load
+	# A stock target or missing input can mask a full rack. Check the actual
+	# racks, since another worker may also have picked up a load this tick.
+	var racks := full_racks(facility)
+	if not racks.is_empty():
+		worker.think = 0.6
+		var booked := {}
 		for id in facility.staff:
 			var job := worker_by_id(id).job
-			if _clears_output(job, facility) and job["phase"] == 0:
-				remaining -= job["qty"]
+			if _clears_rack(job, facility, racks) and job["phase"] == 0:
+				booked[job["item"]] = booked.get(job["item"], 0) + job["qty"]
 		# Keep coworkers at the bench if the pickup will make room to work.
-		if remaining < capacity:
-			return {}
-		return _find_job(worker, facility)
+		for item in booked:
+			if facility.outbuf[item] - booked[item] < out_capacity(facility):
+				return {}
+		var errand := _find_job(worker, facility)
+		if facility.status == Status.OUTPUT_FULL or _clears_rack(errand, facility, racks):
+			return errand
 	var waiting := facility.status == Status.WAIT_INPUT and facility.blocked_for > 1.5
 	var spare := facility.status == Status.TARGET_MET and facility.blocked_for > 4.0
 	if waiting or spare:
@@ -1610,7 +1762,7 @@ func _tick_operator(worker: Worker, facility: Facility) -> void:
 		return
 	worker.at_post = true
 	worker.dir = (facility_center(facility) - worker.pos).normalized()
-	worker.anim = "work" if facility.status == Status.WORKING and def["kind"] == "maker" else "idle"
+	worker.anim = "work" if facility.status == Status.WORKING and def["kind"] in ["maker", "recycler"] else "idle"
 	if worker.anim == "work":
 		worker.timer += DT
 		if worker.timer >= 1.1:
@@ -2094,6 +2246,7 @@ func _saleable_stock(item: String) -> int:
 func _find_job(worker: Worker, clear_output: Facility) -> Dictionary:
 	var candidates := []
 	var carry := carry_capacity()
+	var racks := full_racks(clear_output) if clear_output != null else []
 	for request in _requests():
 		var dst: Array = request["dst"]
 		var source := {}
@@ -2117,15 +2270,15 @@ func _find_job(worker: Worker, clear_output: Facility) -> Dictionary:
 			"phase": 0, "hurry": request.get("hurry", false)}, "rank": rank, "score": score, "distance": candidate_distance})
 	# Bring finished goods back to the store or branch siding.
 	for facility: Facility in _facilities_with_output:
-		var output := out_total(facility)
 		var capacity := out_capacity(facility)
-		var full := output >= capacity
-		var near_full := capacity > 0 and output >= capacity * 0.75
-		var rank := JOB_OUTPUT if full or near_full else JOB_ROUTINE
+		var products: Dictionary = data.facilities[facility.type]["products"]
 		for item in facility.outbuf:
 			var ready: int = facility.outbuf[item] - facility.reserved.get(item, 0)
 			if ready <= 0:
 				continue
+			var full := rack_full(facility, item)
+			var near_full: bool = products.has(item) and facility.outbuf[item] >= capacity * 0.75
+			var rank := JOB_OUTPUT if near_full else JOB_ROUTINE
 			var siding_space := siding_room(facility, item)
 			var via_rail := siding_space > 0
 			var room := siding_space if via_rail else store_room(item)
@@ -2161,7 +2314,7 @@ func _find_job(worker: Worker, clear_output: Facility) -> Dictionary:
 		var rank: int = candidate["rank"]
 		if clear_output != null:
 			var job: Dictionary = candidate["job"]
-			if _clears_output(job, clear_output):
+			if _clears_rack(job, clear_output, racks):
 				if job["dst"][0] == "in" and rank == JOB_URGENT:
 					rank = JOB_OWN_URGENT_INPUT
 				elif job["dst"][0] in ["store", "siding"]:
@@ -2642,6 +2795,23 @@ func cmd_set_recipe(facility_id: int, recipe: String, enabled: bool) -> void:
 		facility.enabled.erase(recipe)
 		_release_unused_inputs(facility)
 	_refresh_demand()
+
+
+## Tick or untick a good for a recycling plant to burn down to its stock target.
+func cmd_set_scrap(facility_id: int, item: String, burn: bool) -> bool:
+	var facility: Facility = facilities.get(facility_id)
+	if facility == null or data.facilities[facility.type]["kind"] != "recycler" or not data.items.has(item):
+		return false
+	if not burn:
+		facility.scrap.erase(item)
+		# Anything still waiting by the fire goes back to the warehouse.
+		_release_unused_inputs(facility)
+	elif not facility.scrap.has(item):
+		if surplus(item) <= 0:
+			return false
+		facility.scrap.append(item)
+	_refresh_demand()
+	return true
 
 
 func cmd_set_target(item: String, amount: int) -> void:

@@ -429,6 +429,10 @@ func _toast_event(event: Dictionary) -> void:
 			var facility: Sim.Facility = sim.facilities.get(event["facility"])
 			if facility:
 				toast("%s upgraded: %s" % [Advisor.facility_name(sim, facility), sim.tier_def(facility)["name"]], "upgrade")
+		"burned":
+			world.float_text(event["pos"], "+" + UI.money(event["pay"]), UI.BRASS)
+		"burn_done":
+			toast("No extra %s left to burn" % Advisor.item_name(sim, event["item"]), "check")
 		"lot_built":
 			toast("A new home in Riverbend. More workers can live here.", "house")
 		"hired":

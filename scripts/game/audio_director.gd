@@ -38,7 +38,7 @@ const WORK_CUES := {
 	"rolling_mill": "rollers", "flour_mill": "grain_mill", "press": "fruit_press",
 	"weaving_shed": "loom", "glassworks": "furnace", "wireworks": "rollers",
 	"machine_shop": "machine_lathe", "electrical_works": "dynamo", "boiler_shop": "hot_iron",
-	"engine_works": "machine_lathe",
+	"engine_works": "machine_lathe", "recycling_plant": "furnace",
 }
 const STONE := ["stone", "blocks", "ore", "coal", "limestone", "copper_ore", "bricks"]
 const METAL := ["iron", "billets", "steel", "rails", "axles", "wheelsets", "wheels", "fishplates",
